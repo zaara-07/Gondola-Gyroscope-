@@ -557,8 +557,27 @@ button { color: inherit; }
 .hud-wind-arrow {
   display: inline-block;
   color: var(--amber);
-  font: 700 12px var(--mono);
-  transition: transform .15s ease-out;
+  font: 700 13px var(--mono);
+  transition: transform .15s ease-out, color .15s;
+}
+.hud-wind-meter {
+  flex: 1;
+  min-width: 34px;
+  height: 4px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(148, 190, 232, .16);
+}
+.hud-wind-meter i {
+  display: block;
+  width: 0%;
+  height: 100%;
+  background: var(--amber);
+  transition: width .08s linear, background .15s;
+}
+.wind-hud-card.is-gusting {
+  border-color: rgba(251, 191, 36, .7);
+  box-shadow: 0 0 12px rgba(251, 191, 36, .24);
 }
 .hud-gravity-arrow {
   display: inline-block;

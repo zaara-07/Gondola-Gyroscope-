@@ -476,10 +476,19 @@
         byId('hud-tilt-bubble').style.left = `${needlePosition}%`;
         byId('hud-tilt-bubble').style.background = stabilityColor;
 
+        const windRatio = Math.min(1, windSpeed / maxWind);
+        const windColor = windRatio > 0.68 ? 'var(--danger)' : windRatio > 0.38 ? 'var(--amber)' : 'var(--blue-bright)';
         byId('hud-wind-value').textContent = `${windSpeed}`;
         const windArrow = byId('hud-wind-arrow');
         windArrow.style.transform = `rotate(${windSpeed < 2 ? 0 : sim.windDirection < 0 ? 180 : 0}deg)`;
         windArrow.style.opacity = windSpeed < 2 ? '0.35' : '1';
+        windArrow.style.color = windColor;
+        const hudWindFill = byId('hud-wind-fill');
+        if (hudWindFill) {
+          hudWindFill.style.width = `${windRatio * 100}%`;
+          hudWindFill.style.background = windColor;
+        }
+        byId('hud-wind-card')?.classList.toggle('is-gusting', gustActive);
 
         byId('hud-sway-value').textContent = `${swayCm}cm`;
         byId('hud-sway-dot').style.left = `${50 + swaySigned * 42}%`;
@@ -544,6 +553,9 @@
           objectiveText = `${gravLabel} gravity (${gravDeg}°) • Shift in ${sim.actionsUntilShift} action${sim.actionsUntilShift === 1 ? '' : 's'}`;
         } else if (sim.upcomingJolt) {
           objectiveText = `Brace for ${sim.upcomingJolt.label.toLowerCase()} (Space)`;
+        } else if (sim.upcomingGust) {
+          const dir = sim.upcomingGust.direction < 0 ? 'LEFT ←' : 'RIGHT →';
+          objectiveText = `⚠ GUST WARNING: ${sim.upcomingGust.label} (${dir})`;
         } else if (sim.progress > 0.85) {
           objectiveText = 'Final approach — hold level for Summit Docking';
         } else if (stability < 45) {
@@ -647,16 +659,19 @@
           gustAlert.hidden = false;
           gustAlert.classList.remove('is-jolt', 'is-gravity', 'is-warning');
           gustAlert.classList.add('is-active');
-          byId('gust-alert-text').textContent = `CROSSWIND GUST ${sim.gustForce < 0 ? '←' : '→'}`;
+          const gLabel = sim.activeGustLabel ? `${sim.activeGustLabel} ` : 'CROSSWIND GUST ';
+          byId('gust-alert-text').textContent = `${gLabel}${sim.gustForce < 0 ? '← LEFT' : 'RIGHT →'}`;
         } else if (sim.state === GAME_STATES.PLAYING && sim.upcomingJolt) {
           gustAlert.hidden = false;
           gustAlert.classList.remove('is-active', 'is-jolt', 'is-gravity', 'is-warning');
           byId('gust-alert-text').textContent = `JOLT AHEAD: ${sim.upcomingJolt.label}`;
         } else if (sim.state === GAME_STATES.PLAYING && sim.upcomingGust) {
           gustAlert.hidden = false;
-          gustAlert.classList.remove('is-active', 'is-jolt', 'is-gravity', 'is-warning');
+          gustAlert.classList.remove('is-active', 'is-jolt', 'is-gravity');
+          gustAlert.classList.add('is-warning');
           const dir = sim.upcomingGust.direction < 0 ? '← LEFT' : 'RIGHT →';
-          byId('gust-alert-text').textContent = `GUST AHEAD (${dir})`;
+          const uLabel = sim.upcomingGust.label || 'STRONG GUST';
+          byId('gust-alert-text').textContent = `⚠ GUST WARNING: ${uLabel} (${dir})`;
         } else {
           gustAlert.hidden = true;
         }

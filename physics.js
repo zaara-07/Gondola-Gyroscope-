@@ -83,6 +83,7 @@
       armLength: 46,
       mass: 1.0,
       gyroAuthority: 1.0,
+      windExposure: 1.0,
       hullColor: '#1e3247',
       roofColor: '#cbd5e1',
       trimColor: '#93d5ff',
@@ -158,9 +159,12 @@
       frictionTorque: 0,
 
       // Crosswind & external force telemetry
+      windSeedA: Math.random() * Math.PI * 2,
+      windSeedB: Math.random() * Math.PI * 2,
       windSpeed: 0,
       crosswindForce: 0,
       gustForce: 0,
+      activeGustLabel: '',
       windDirection: 1,
       upcomingGust: null,
       externalForce: 0,
@@ -318,14 +322,18 @@
     sim.cableSpeed = (1 / sim.level.duration) * speedFactor * rapidMod;
     sim.progress = Math.min(1, sim.progress + sim.cableSpeed * dt);
 
-    // 2. Wind force (with dynamic changing crosswind strength when windVariable is enabled)
+    // 2. Wind force (unpredictable direction reversals + variable intensity + gusts + platform windExposure)
     const windStrengthWave = sim.level.windVariable
-      ? 0.45 + 0.85 * (0.5 + 0.5 * Math.sin(sim.elapsed * 0.44))
+      ? 0.35 + 0.95 * (0.5 + 0.5 * Math.sin(sim.elapsed * 0.42 + sim.windSeedA))
       : 1;
-    const ambientCrosswind = Math.sin(sim.elapsed * 0.72) * sim.level.wind * 0.36 * windStrengthWave;
+    const windDirWave = sim.level.unpredictableWind
+      ? Math.sin(sim.elapsed * 0.64 + sim.windSeedA) * 0.58 +
+        Math.cos(sim.elapsed * 1.19 + sim.windSeedB) * 0.42
+      : Math.sin(sim.elapsed * 0.72);
+    const ambientCrosswind = windDirWave * sim.level.wind * 0.40 * windStrengthWave;
     const turbScale = (sim.level.turbulence ?? sim.level.wind * 0.24) * windStrengthWave;
     const turbulence =
-      (Math.sin(sim.elapsed * 2.1) * 0.65 + Math.cos(sim.elapsed * 3.6) * 0.35) *
+      (Math.sin(sim.elapsed * 2.1 + sim.windSeedB) * 0.65 + Math.cos(sim.elapsed * 3.6 + sim.windSeedA) * 0.35) *
       turbScale *
       0.5;
 
@@ -339,22 +347,28 @@
       const halfWidth = activeGust.width ?? 0.048;
       const norm = Math.abs(sim.progress - activeGust.at) / halfWidth;
       gustForce = activeGust.strength * Math.max(0, Math.cos(norm * Math.PI * 0.5));
+      sim.activeGustLabel = activeGust.label || 'STRONG GUST';
+    } else {
+      sim.activeGustLabel = '';
     }
 
+    const lookahead = sim.level.gustLookahead ?? C.GUST_LOOKAHEAD;
     const nextGust = (sim.level.gusts || []).find((zone) => {
       const dist = zone.at - sim.progress;
-      return dist > 0 && dist <= C.GUST_LOOKAHEAD;
+      return dist > 0 && dist <= lookahead;
     });
     sim.upcomingGust = nextGust
       ? {
           distance: nextGust.at - sim.progress,
           strength: Math.abs(nextGust.strength),
-          direction: Math.sign(nextGust.strength) || 1
+          direction: Math.sign(nextGust.strength) || 1,
+          label: nextGust.label || 'STRONG GUST'
         }
       : null;
 
+    const windExposure = sim.platform ? (sim.platform.spec.windExposure ?? 1) : 1;
     const rawWindForce = ambientCrosswind + gustForce + turbulence;
-    const windTorque = rawWindForce * Math.max(0.35, Math.cos(sim.angle));
+    const windTorque = rawWindForce * windExposure * Math.max(0.35, Math.cos(sim.angle));
     sim.crosswindForce = rawWindForce;
     sim.gustForce = gustForce;
     sim.windDirection = Math.sign(rawWindForce) || 1;
@@ -417,11 +431,17 @@
       if (sim.activeJolt.timer <= 0) sim.activeJolt = null;
     }
 
-    // 4. Cable oscillation (supports faster cable sway via swaySpeedScale / swayAmpScale)
+    // 4. Cable oscillation (coupled to real-time wind intensity & faster sway settings)
     const swaySpeed = sim.level.swaySpeedScale ?? 1;
     const swayAmp = sim.level.swayAmpScale ?? 1;
+    const windIntensityRatio = Math.min(1.4, sim.windSpeed / C.MAX_WIND_SPEED);
+    const windCoupling = sim.level.windCoupledSway ? (0.45 + 1.45 * windIntensityRatio) : 1;
     const spanWave = getSpanFactor(sim.progress, towers);
-    const swayExcitation = (Math.abs(gustForce) * 0.045 + Math.abs(rawWindForce) * 0.015) * spanWave * swayAmp;
+    const swayExcitation =
+      (Math.abs(gustForce) * 0.045 + Math.abs(rawWindForce) * 0.017) *
+      spanWave *
+      swayAmp *
+      windCoupling;
     const swaySpring = -(C.CABLE_SWAY_STIFFNESS * swaySpeed * swaySpeed) * sim.cableSway;
     const swayDamper = -(C.CABLE_SWAY_DAMPING * swaySpeed) * sim.cableSwayVelocity;
     sim.cableSwayVelocity += (swaySpring + swayDamper + swayExcitation * Math.sin(sim.elapsed * 4.2 * swaySpeed)) * dt;

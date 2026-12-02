@@ -272,12 +272,13 @@
       const prevJolts = sim.triggeredJolts.size;
       const prevGravityShifts = sim.gravityShiftCount || 0;
       const hadGravityWarning = Boolean(sim.upcomingGravityShift);
+      const hadGustWarning = Boolean(sim.upcomingGust);
 
       stepSimulation(sim, input, dt);
 
       if ((sim.gravityShiftCount || 0) > prevGravityShifts) {
         sound.playGravityShift();
-      } else if (!hadGravityWarning && sim.upcomingGravityShift) {
+      } else if ((!hadGravityWarning && sim.upcomingGravityShift) || (!hadGustWarning && sim.upcomingGust)) {
         sound.playGravityWarning();
       } else if (sim.triggeredJolts.size > prevJolts) {
         sound.playJolt();
@@ -1659,19 +1660,25 @@
       const settings = getSettings();
       const scale = Math.max(0.85, Math.min(1.12, Math.min(w / 760, h / 500)));
 
-      // Synchronized companion tramway platform on Level 4 & 5
+      // Companion tramway platform (experiences different wind forces via its own windExposure)
       if (currentSim.level.multiPlatform) {
         const syncP = 1 - currentSim.progress;
         const syncCable = cablePoint(w, h, syncP, currentSim);
         const syncSlope = cableSlopeAngle(w, h, syncP, currentSim);
+        const companionSpec = getPlatformPreset(
+          currentSim.level.id === 'windy-mountain-pass' ? 'ridge-runner' : 'timber-cruiser'
+        );
+        const playerSpec = currentSim.platform ? currentSim.platform.spec : getPlatformPreset(currentSim.level);
+        const windDiffRatio = (companionSpec.windExposure ?? 1) / (playerSpec.windExposure ?? 1);
+        const companionTilt = (currentSim.crosswindForce * 0.24 * windDiffRatio) + currentSim.angle * 0.45;
         ctx.save();
-        ctx.globalAlpha = 0.82;
+        ctx.globalAlpha = 0.84;
         drawTramwayPlatformSprite(ctx, {
           pivotX: syncCable.x,
           pivotY: syncCable.y + 4.5,
           slopeAngle: syncSlope,
-          tilt: currentSim.angle * 0.72,
-          spec: getPlatformPreset('timber-cruiser'),
+          tilt: companionTilt,
+          spec: companionSpec,
           scale: scale * 0.76,
           sheaveSpin: -currentSim.progress * 52,
           gyroSpin: currentSim.gyroSpin,
