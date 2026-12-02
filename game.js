@@ -1215,13 +1215,26 @@
       return h * (0.7 - ((t - 0.82) / 0.18) * 0.17);
     }
 
-    function drawSky(w, h, palette, progress) {
+    function drawSky(w, h, palette, progress, levelNum = 1) {
       const sky = ctx.createLinearGradient(0, 0, 0, h);
       sky.addColorStop(0, palette.skyTop);
       sky.addColorStop(0.54, palette.skyMid);
       sky.addColorStop(1, palette.skyHorizon);
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, w, h);
+
+      // Subtle high-altitude alpine stars on dusk/storm mountain passes
+      if (levelNum >= 3) {
+        ctx.fillStyle = 'rgba(226, 240, 255, 0.36)';
+        for (let i = 0; i < 18; i++) {
+          const sx = ((i * 137 + 29) % 100) / 100 * w;
+          const sy = ((i * 53 + 11) % 36) / 100 * h;
+          const r = i % 3 === 0 ? 1.2 : 0.8;
+          ctx.beginPath();
+          ctx.arc(sx, sy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
 
       // Subtle sky celestial parallax
       const sunX = w * (0.79 - progress * 0.03);
@@ -2281,7 +2294,7 @@
         }
 
         // Layer 0: Sky & celestial body
-        drawSky(w, h, palette, p);
+        drawSky(w, h, palette, p, currentSim.level.number);
         drawCloudLayer(w, h, dt, currentSim.crosswindForce, highClouds, -p * 10, 0.05, 0.06);
 
         // Layer 1: Distant snow-covered alpine range (slowest mountain parallax)

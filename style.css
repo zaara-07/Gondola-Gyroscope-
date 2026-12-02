@@ -234,6 +234,17 @@ button { color: inherit; }
 .queued-route { display: grid; gap: 3px; }
 .queued-label { color: var(--muted); font-size: 8px; }
 .queued-route strong { color: var(--ink); font: 500 12px var(--mono); }
+.home-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.home-career-pill {
+  padding: 7px 11px;
+  border: 1px solid rgba(251, 191, 36, .34);
+  border-radius: 999px;
+  background: rgba(24, 22, 16, .62);
+  color: var(--amber);
+  font: 600 9px var(--mono);
+  letter-spacing: .05em;
+  white-space: nowrap;
+}
 
 .home-sound-pill {
   display: inline-flex;

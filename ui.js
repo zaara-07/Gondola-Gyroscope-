@@ -84,8 +84,11 @@
     const resetRecordsBtn = byId('setting-reset-records');
 
     let records = loadJson(RECORDS_KEY, {});
-    const unlockedIds = new Set(loadJson(UNLOCKED_KEY, [LEVELS[0].id]));
-    const achievementIds = new Set(loadJson(ACHIEVEMENTS_KEY, []));
+    if (!records || typeof records !== 'object' || Array.isArray(records)) records = {};
+    const rawUnlocked = loadJson(UNLOCKED_KEY, [LEVELS[0].id]);
+    const unlockedIds = new Set(Array.isArray(rawUnlocked) ? rawUnlocked : [LEVELS[0].id]);
+    const rawAchievements = loadJson(ACHIEVEMENTS_KEY, []);
+    const achievementIds = new Set(Array.isArray(rawAchievements) ? rawAchievements : []);
 
     function normalizeUnlocked() {
       unlockedIds.add(LEVELS[0].id);
@@ -259,8 +262,13 @@
 
     function updateHomeQueuedRoute(level) {
       const unlockedCount = LEVELS.filter((l) => isLevelUnlocked(l.id)).length;
+      const totalStars = LEVELS.reduce((sum, l) => sum + ((records[l.id] && records[l.id].stars) || 0), 0);
       byId('home-selected-route').textContent = `Level ${level.number}: ${level.name} (${level.elevation})`;
       byId('home-route-badge').textContent = `${unlockedCount}/${LEVELS.length} UNLOCKED`;
+      const careerBadge = byId('home-career-badge');
+      if (careerBadge) {
+        careerBadge.textContent = `${totalStars}/${LEVELS.length * 3} ★ • ${achievementIds.size}/${ACHIEVEMENT_CATALOG.length} ACH`;
+      }
     }
 
     // Wire Home Screen & Modal Events
