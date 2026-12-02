@@ -578,7 +578,16 @@
           windBonusEl.hidden = !bonusActive && windBonus <= 0;
           windBonusEl.textContent = bonusActive ? `+${windBonus} WIND ✦` : `+${windBonus} WIND`;
         }
-        byId('timer-value').textContent = formatTime(sim.elapsed);
+        const timerCard = byId('hud-timer-card');
+        const timerLabel = byId('hud-timer-label');
+        const isTimed = Boolean(sim.level.timeLimit);
+        const timeShown = isTimed ? Math.ceil(sim.timeRemaining ?? sim.level.timeLimit) : sim.elapsed;
+        if (timerLabel) timerLabel.textContent = isTimed ? 'TIME LEFT' : 'TIME';
+        byId('timer-value').textContent = formatTime(Math.max(0, timeShown));
+        if (timerCard) {
+          timerCard.classList.toggle('is-warning', isTimed && timeShown <= 15 && timeShown > 8);
+          timerCard.classList.toggle('is-critical', isTimed && timeShown <= 8);
+        }
 
         // Triple Cable Junction HUD & All-Three Platform Stability Indicators
         const tripleBar = byId('triple-platform-bar');
@@ -649,6 +658,30 @@
           }
         }
 
+        const examBox = byId('exam-objectives');
+        const showObjectives = Boolean(sim.level.finalExam || (sim.objectives && sim.objectives.length > 0));
+        if (examBox) {
+          examBox.hidden = !showObjectives;
+          if (showObjectives) {
+            const objs = sim.objectives && sim.objectives.length
+              ? sim.objectives
+              : [
+                  { label: 'STABILIZE A/B/C', done: true, value: '100% MIN' },
+                  { label: '90° SHIFTS', done: false, value: `0/${sim.level.minGravityShifts || 2}` },
+                  { label: 'SYNC & CLOCK', done: true, value: '100%' }
+                ];
+            for (let i = 0; i < 3; i++) {
+              const chip = byId(`obj-chip-${i}`);
+              const obj = objs[i];
+              if (chip && obj) {
+                chip.classList.toggle('is-done', Boolean(obj.done));
+                chip.classList.toggle('is-warn', !obj.done && sim.state === GAME_STATES.PLAYING);
+                chip.innerHTML = `<i>${obj.done ? '✓' : '•'}</i> ${obj.label}: ${obj.value}`;
+              }
+            }
+          }
+        }
+
         // Dynamic Current Objective HUD readout
         let objectiveText = `Reach ${sim.level.name} Summit (${Math.round(sim.progress * 100)}%)`;
         if (sim.state === GAME_STATES.READY) {
@@ -676,6 +709,8 @@
           objectiveText = `⚠ GUST WARNING: ${sim.upcomingGust.label} (${dir})`;
         } else if (isEnergyDepleted || isEnergyCritical) {
           objectiveText = `⚡ GYRO ENERGY ${isEnergyDepleted ? 'DEPLETED' : 'CRITICAL'} (${gyroPct}%) — ease steering to recharge`;
+        } else if (isTimed && timeShown <= 10) {
+          objectiveText = `⏱ HURRY: ${timeShown}s left — stabilize & dock at Summit!`;
         } else if (sim.progress > 0.85) {
           objectiveText = isTriple
             ? `Dock all 3 synced (Sync ${sim.syncPct}%) at Summit`

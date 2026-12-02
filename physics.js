@@ -204,6 +204,8 @@
       cableSpeed: 1 / level.duration,
       repositionFactor: 1,
       elapsed: 0,
+      timeRemaining: level && level.timeLimit ? level.timeLimit : null,
+      objectives: [],
 
       // Platform rotation, tilt & momentum kinematics
       angle: 0,
@@ -417,7 +419,7 @@
     return ambient + turbulence;
   }
 
-  function integratePlatformUnit(unit, sim, windCtx, targetSteer, unitGyroActive, dt, extraCouplingTorque = 0) {
+  function integratePlatformUnit(unit, sim, windCtx, targetSteer, unitGyroActive, dt, extraCouplingTorque = 0, isSelected = true) {
     const C = PHYSICS_CONSTANTS;
     const isTripleSlot = unit !== sim;
     const jolts = unit.jolts || sim.level.jolts || [];
@@ -497,7 +499,10 @@
       windCoupling;
     const swaySpring = -(C.CABLE_SWAY_STIFFNESS * swaySpeed * swaySpeed) * unit.cableSway;
     const swayDamper = -(C.CABLE_SWAY_DAMPING * swaySpeed) * unit.cableSwayVelocity;
-    unit.cableSwayVelocity += (swaySpring + swayDamper + swayExcitation * Math.sin(sim.elapsed * 4.2 * swaySpeed)) * dt;
+    const swayWave = sim.level.complexSway
+      ? Math.sin(sim.elapsed * 4.2 * swaySpeed) * 0.74 + Math.cos(sim.elapsed * 7.3 * swaySpeed + unit.progress * 5.2) * 0.46
+      : Math.sin(sim.elapsed * 4.2 * swaySpeed);
+    unit.cableSwayVelocity += (swaySpring + swayDamper + swayExcitation * swayWave) * dt;
     unit.cableSway += unit.cableSwayVelocity * dt;
     unit.swayTorque = unit.cableSwayVelocity * C.CABLE_SWAY_COUPLING;
 
@@ -510,9 +515,12 @@
     const mass = unit.platform ? unit.platform.spec.mass : 1;
     const gyroAuthority = unit.platform ? unit.platform.spec.gyroAuthority : 1;
     const g = sim.gravityDirection;
+    const hasShift = isTripleSlot && ((sim.level.gravityShiftActions || 0) > 0 || (sim.level.gravitySchedule || []).length > 0);
+    const shiftTorqueScale = hasShift && g.y !== 1 ? (isSelected ? 0.56 : 0.24) : 1;
     unit.gravityTorque =
       (C.GRAVITY / (C.ARM_LENGTH * armScale)) *
       C.GRAVITY_SCALE *
+      shiftTorqueScale *
       (-g.y * Math.sin(unit.angle) + g.x * Math.cos(unit.angle));
 
     // Damping & bearing friction
@@ -576,6 +584,9 @@
       : 1;
     sim.repositionFactor = rapidMod;
     sim.elapsed += dt;
+    if (sim.level.timeLimit) {
+      sim.timeRemaining = Math.max(0, sim.level.timeLimit - sim.elapsed);
+    }
     sim.cableSpeed = (1 / sim.level.duration) * speedFactor * rapidMod;
     sim.progress = Math.min(1, sim.progress + sim.cableSpeed * dt);
 
@@ -685,7 +696,8 @@
           isSelected ? rawSteer : 0,
           isSelected && sim.gyroActive,
           dt,
-          couplingTorque
+          couplingTorque,
+          isSelected
         );
       }
 
@@ -741,7 +753,36 @@
       sim.scoreExact += dt * 100 * stabilityMult * gustBonus * syncMult + (sim.windMasteryActive ? dt * 110 : 0);
       sim.score = Math.round(sim.scoreExact);
 
-      // Win & Lose checks across ALL three platforms
+      // Track multiple stabilization objectives (Final Exam / timed multi-platform routes)
+      let lowest = sim.platforms[0];
+      for (let i = 1; i < sim.platforms.length; i++) {
+        if (sim.platforms[i].stabilityPct < lowest.stabilityPct) lowest = sim.platforms[i];
+      }
+      if (sim.level.finalExam || sim.level.timeLimit) {
+        const reqShifts = sim.level.minGravityShifts || 2;
+        sim.objectives = [
+          {
+            id: 'stabilize',
+            label: 'STABILIZE A/B/C',
+            done: lowest.stabilityPct >= 40,
+            value: `${lowest.stabilityPct}% MIN`
+          },
+          {
+            id: 'gravity',
+            label: '90° SHIFTS',
+            done: sim.gravityShiftCount >= reqShifts,
+            value: `${Math.min(sim.gravityShiftCount, reqShifts)}/${reqShifts}`
+          },
+          {
+            id: 'sync-time',
+            label: 'SYNC & CLOCK',
+            done: sim.syncPct >= 40 && (sim.timeRemaining == null || sim.timeRemaining > 0),
+            value: `${sim.syncPct}%`
+          }
+        ];
+      }
+
+      // Win & Lose checks across ALL three platforms + timer + gravity-shift objectives
       const capsized = sim.platforms.find((slot) => Math.abs(slot.angle) >= C.MAX_TILT);
       if (capsized) {
         capsized.stabilityPct = 0;
@@ -750,16 +791,18 @@
           ? `Platform ${capsized.id} capsized after ${capsized.activeJolt.label.toLowerCase()}.`
           : `Platform ${capsized.id} tilt exceeded safe cable-sheave limit.`;
         transitionState(sim, GAME_STATES.LOST);
+      } else if (sim.level.timeLimit && sim.timeRemaining <= 0 && sim.progress < 1) {
+        sim.loseReason = `Mountain route timer (${sim.level.timeLimit}s) expired before summit docking.`;
+        transitionState(sim, GAME_STATES.LOST);
       } else if (sim.progress >= 1) {
-        let lowest = sim.platforms[0];
-        for (let i = 1; i < sim.platforms.length; i++) {
-          if (sim.platforms[i].stabilityPct < lowest.stabilityPct) lowest = sim.platforms[i];
-        }
         if (lowest.stabilityPct < C.SAFE_DOCK_MIN_STABILITY) {
           sim.loseReason = `Platform ${lowest.id} arrival stability (${lowest.stabilityPct}%) was below safe range (${C.SAFE_DOCK_MIN_STABILITY}%).`;
           transitionState(sim, GAME_STATES.LOST);
         } else if (sim.syncPct < 30) {
           sim.loseReason = `Junction synchronization lost at docking (${sim.syncPct}% sync, ${sim.syncSpreadDeg.toFixed(1)}° spread).`;
+          transitionState(sim, GAME_STATES.LOST);
+        } else if ((sim.level.minGravityShifts || 0) > 0 && sim.gravityShiftCount < sim.level.minGravityShifts) {
+          sim.loseReason = `Complete at least ${sim.level.minGravityShifts} gravity-shift adaptations (${sim.gravityShiftCount}/${sim.level.minGravityShifts}).`;
           transitionState(sim, GAME_STATES.LOST);
         } else {
           transitionState(sim, GAME_STATES.WON);

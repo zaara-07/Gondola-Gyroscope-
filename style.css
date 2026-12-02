@@ -700,6 +700,44 @@ button { color: inherit; }
   border-color: rgba(52, 211, 153, .65);
   box-shadow: 0 0 10px rgba(52, 211, 153, .2);
 }
+.timer-card.is-warning { border-color: rgba(251, 191, 36, .75); }
+.timer-card.is-warning strong { color: var(--amber); }
+.timer-card.is-critical {
+  border-color: rgba(248, 113, 113, .88);
+  box-shadow: 0 0 12px rgba(248, 113, 113, .32);
+  animation: hudPulse 1s ease-in-out infinite;
+}
+.timer-card.is-critical strong { color: var(--danger); }
+.exam-objectives {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.exam-objectives[hidden] { display: none; }
+.obj-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid rgba(148, 190, 232, .22);
+  border-radius: 5px;
+  background: rgba(11, 19, 30, .72);
+  backdrop-filter: blur(8px);
+  color: #b7cadc;
+  font: 600 8px var(--mono);
+  letter-spacing: .04em;
+}
+.obj-chip i { font-style: normal; color: var(--blue-bright); }
+.obj-chip.is-done {
+  border-color: rgba(52, 211, 153, .68);
+  color: #a7f3d0;
+}
+.obj-chip.is-done i { color: #34d399; }
+.obj-chip.is-warn {
+  border-color: rgba(251, 191, 36, .72);
+  color: #fde68a;
+}
 .hud-gravity-arrow {
   display: inline-block;
   color: #93c5fd;

@@ -203,11 +203,15 @@
           : '';
         ui.setOverlay({
           visible: true,
-          eyebrow: `LEVEL ${sim.level.number} COMPLETE • ${stars} ${stars === 1 ? 'STAR' : 'STARS'}`,
-          title: 'Destination<br><span>reached.</span>',
-          copy: sim.triplePlatform
-            ? `Safely docked all 3 platforms (A, B, C) at ${sim.level.name} in ${formatTime(sim.elapsed)} (${avgStability}% avg stability, ${sim.syncPct}% sync).`
-            : `Safely docked at ${sim.level.name} station in ${formatTime(sim.elapsed)} with ${avgStability}% average stability.${windBonusNote}`,
+          eyebrow: sim.level.finalExam
+            ? `FINAL EXAM PASSED • ${stars} ${stars === 1 ? 'STAR' : 'STARS'}`
+            : `LEVEL ${sim.level.number} COMPLETE • ${stars} ${stars === 1 ? 'STAR' : 'STARS'}`,
+          title: sim.level.finalExam ? 'Summit<br><span>mastered.</span>' : 'Destination<br><span>reached.</span>',
+          copy: sim.level.finalExam
+            ? `Conquered ${sim.level.name} in ${formatTime(sim.elapsed)} (${Math.ceil(sim.timeRemaining || 0)}s left) with ${avgStability}% stability, ${sim.syncPct}% sync & ${sim.gravityShiftCount} gravity shifts!`
+            : sim.triplePlatform
+              ? `Safely docked all 3 platforms (A, B, C) at ${sim.level.name} in ${formatTime(sim.elapsed)} (${avgStability}% avg stability, ${sim.syncPct}% sync).`
+              : `Safely docked at ${sim.level.name} station in ${formatTime(sim.elapsed)} with ${avgStability}% average stability.${windBonusNote}`,
           button: 'Retry',
           showNextLevel: Boolean(nextLevel && ui.isLevelUnlocked(nextLevel.id)),
           unlockText,
