@@ -33,7 +33,7 @@
     getSettings: () => userSettings
   });
 
-  let sim = createSimulation(getLevel('first-ridge'), GAME_STATES.HOME);
+  let sim = createSimulation(getLevel('beginner-balance'), GAME_STATES.HOME);
   let endStateHandled = false;
   let lastFrame = 0;
 
@@ -64,7 +64,8 @@
   });
 
   function playFromHome(levelId) {
-    const target = getLevel(levelId || ui.selectedLevel);
+    const requested = getLevel(levelId || ui.selectedLevel);
+    const target = ui.isLevelUnlocked(requested.id) ? requested : getLevel('beginner-balance');
     ui.setScreen(false);
     ui.setLevel(target);
     resizeAllCanvases();
@@ -82,7 +83,9 @@
   }
 
   function launchFreshRun(levelId = ui.selectedLevel) {
-    sim = createSimulation(getLevel(levelId), GAME_STATES.READY);
+    const requested = getLevel(levelId);
+    const target = ui.isLevelUnlocked(requested.id) ? requested : getLevel('beginner-balance');
+    sim = createSimulation(target, GAME_STATES.READY);
     transitionState(sim, GAME_STATES.PLAYING);
     endStateHandled = false;
     renderer.resetParticles();
@@ -113,25 +116,30 @@
 
   function goToNextLevel() {
     const next = getNextLevel(sim.level.id);
-    if (!next) return;
+    if (!next || !ui.isLevelUnlocked(next.id)) return;
     ui.setLevel(next);
     launchFreshRun(next.id);
   }
 
   function changeLevel(id) {
-    sim = createSimulation(getLevel(id), GAME_STATES.READY);
+    const requested = getLevel(id);
+    const target = ui.isLevelUnlocked(requested.id) ? requested : getLevel('beginner-balance');
+    const wasHome = sim.state === GAME_STATES.HOME;
+    sim = createSimulation(target, wasHome ? GAME_STATES.HOME : GAME_STATES.READY);
     endStateHandled = false;
     renderer.resetParticles();
     ui.setPaused(false);
     ui.setLevel(sim.level);
     ui.update(sim, controls.getInput());
-    ui.setOverlay({
-      visible: true,
-      eyebrow: `${sim.level.difficulty} • ${sim.level.elevation}`,
-      title: 'Stabilize the<br><span>tramway.</span>',
-      copy: sim.level.subtitle,
-      button: 'Launch tramway'
-    });
+    if (!wasHome) {
+      ui.setOverlay({
+        visible: true,
+        eyebrow: `${sim.level.difficulty} • ${sim.level.elevation}`,
+        title: 'Stabilize the<br><span>tramway.</span>',
+        copy: sim.level.subtitle,
+        button: 'Launch tramway'
+      });
+    }
   }
 
   function togglePause() {
@@ -155,18 +163,25 @@
     const peakTilt = (sim.maxTilt * 180) / Math.PI;
 
     if (sim.state === GAME_STATES.WON) {
-      const record = ui.recordRunResult(sim);
+      const result = ui.recordRunResult(sim);
+      const record = result && result.record;
+      const newlyUnlocked = result && result.newlyUnlocked;
       const stars = calculateStars(sim);
       const nextLevel = getNextLevel(sim.level.id);
+      const unlockNotice = newlyUnlocked
+        ? ` Level ${newlyUnlocked.number} (${newlyUnlocked.name}) unlocked!`
+        : '';
       renderer.spawnCelebration();
       sound.playVictory();
       ui.setOverlay({
         visible: true,
-        eyebrow: `SUMMIT REACHED • ${stars} ${stars === 1 ? 'STAR' : 'STARS'}`,
+        eyebrow: newlyUnlocked
+          ? `LEVEL ${newlyUnlocked.number} UNLOCKED • ${stars} ${stars === 1 ? 'STAR' : 'STARS'}`
+          : `SUMMIT REACHED • ${stars} ${stars === 1 ? 'STAR' : 'STARS'}`,
         title: 'Tramway<br><span>stabilized.</span>',
-        copy: `You safely docked at ${sim.level.name} summit in ${formatTime(sim.elapsed)} with ${avgStability}% average stability.`,
+        copy: `You safely docked at ${sim.level.name} summit in ${formatTime(sim.elapsed)} with ${avgStability}% average stability.${unlockNotice}`,
         button: 'Ride again',
-        showNextLevel: Boolean(nextLevel),
+        showNextLevel: Boolean(nextLevel && ui.isLevelUnlocked(nextLevel.id)),
         stats: {
           stars,
           avgStability,
@@ -1536,6 +1551,33 @@
 
     function drawTramway(w, h, currentSim, time) {
       const settings = getSettings();
+      const scale = Math.max(0.85, Math.min(1.12, Math.min(w / 760, h / 500)));
+
+      // Synchronized companion tramway platform on Level 4 & 5
+      if (currentSim.level.multiPlatform) {
+        const syncP = 1 - currentSim.progress;
+        const syncCable = cablePoint(w, h, syncP, currentSim);
+        const syncSlope = cableSlopeAngle(w, h, syncP, currentSim);
+        ctx.save();
+        ctx.globalAlpha = 0.82;
+        drawTramwayPlatformSprite(ctx, {
+          pivotX: syncCable.x,
+          pivotY: syncCable.y + 4.5,
+          slopeAngle: syncSlope,
+          tilt: currentSim.angle * 0.72,
+          spec: getPlatformPreset('timber-cruiser'),
+          scale: scale * 0.76,
+          sheaveSpin: -currentSim.progress * 52,
+          gyroSpin: currentSim.gyroSpin,
+          gimbalTilt: -(currentSim.smoothedSteer || 0) * 0.25,
+          gyroActive: currentSim.gyroActive,
+          stability: getStability(currentSim),
+          time,
+          noMotion
+        });
+        ctx.restore();
+      }
+
       const cable = cablePoint(w, h, currentSim.progress, currentSim);
       const slopeAngle = cableSlopeAngle(w, h, currentSim.progress, currentSim);
       const stability = getStability(currentSim);
@@ -1543,7 +1585,6 @@
       const tilt = currentSim.angle + microSway;
       const platform = currentSim.platform;
       const spec = platform ? platform.spec : getPlatformPreset(currentSim.level);
-      const scale = Math.max(0.85, Math.min(1.12, Math.min(w / 760, h / 500)));
 
       drawTramwayPlatformSprite(ctx, {
         pivotX: cable.x,

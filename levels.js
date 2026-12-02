@@ -6,12 +6,11 @@
 
   /**
    * Reusable platform sprite & physical handling presets.
-   * Each level references one of these presets (and may override fields).
    */
   const PLATFORM_PRESETS = {
     'ridge-runner': {
       id: 'ridge-runner',
-      modelName: 'MK I DAWN SHUTTLE',
+      modelName: 'MK I BALANCE SHUTTLE',
       width: 54,
       height: 34,
       armLength: 46,
@@ -26,7 +25,7 @@
     },
     'timber-cruiser': {
       id: 'timber-cruiser',
-      modelName: 'MK II TIMBER CRUISER',
+      modelName: 'MK II GRAVITY CARRIER',
       width: 58,
       height: 35,
       armLength: 48,
@@ -41,7 +40,7 @@
     },
     'glacier-pod': {
       id: 'glacier-pod',
-      modelName: 'MK III GLACIER POD',
+      modelName: 'MK III WIND POD',
       width: 60,
       height: 36,
       armLength: 52,
@@ -56,7 +55,7 @@
     },
     'crest-hauler': {
       id: 'crest-hauler',
-      modelName: 'MK IV CREST HAULER',
+      modelName: 'MK IV SYNC HAULER',
       width: 64,
       height: 37,
       armLength: 50,
@@ -71,7 +70,7 @@
     },
     'tempest-gyro': {
       id: 'tempest-gyro',
-      modelName: 'MK V TEMPEST GYRO',
+      modelName: 'MK V SUMMIT GYRO',
       width: 66,
       height: 38,
       armLength: 52,
@@ -88,24 +87,25 @@
 
   const LEVELS = [
     {
-      id: 'first-ridge',
-      name: 'The First Ridge',
+      id: 'beginner-balance',
+      number: 1,
+      name: 'Beginner Balance',
       elevation: '1,840 M',
-      difficulty: 'EASY',
-      duration: 32,
-      wind: 0.24,
-      turbulence: 0.1,
+      difficulty: 'LEVEL 1 • EASY',
+      duration: 30,
+      wind: 0.22,
+      turbulence: 0.09,
       towers: [0.28, 0.72],
       sag: 0.032,
       platform: PLATFORM_PRESETS['ridge-runner'],
       gusts: [
-        { at: 0.34, width: 0.05, strength: 0.52 },
-        { at: 0.74, width: 0.05, strength: -0.56 }
+        { at: 0.34, width: 0.05, strength: 0.48 },
+        { at: 0.74, width: 0.05, strength: -0.52 }
       ],
       jolts: [
-        { at: 0.52, impulse: 0.34, label: 'ICE SHEDDING JOLT' }
+        { at: 0.52, impulse: 0.30, label: 'ICE SHEDDING JOLT' }
       ],
-      subtitle: 'Gentle dawn ascent. Balance crosswinds and mild cable jolts.',
+      subtitle: 'Learn cable-sheave gyro steering on a calm alpine climb.',
       weather: 'CALM AIR • 1,840 M',
       color: '#7dd3fc',
       palette: {
@@ -124,27 +124,28 @@
       }
     },
     {
-      id: 'pine-pass',
-      name: 'Pine Pass',
+      id: 'gravity-rotation',
+      number: 2,
+      name: 'Gravity Rotation',
       elevation: '2,410 M',
-      difficulty: 'MODERATE',
-      duration: 38,
-      wind: 0.42,
-      turbulence: 0.14,
+      difficulty: 'LEVEL 2 • MODERATE',
+      duration: 36,
+      wind: 0.38,
+      turbulence: 0.13,
       towers: [0.24, 0.56, 0.82],
-      sag: 0.036,
+      sag: 0.038,
       platform: PLATFORM_PRESETS['timber-cruiser'],
       gusts: [
-        { at: 0.21, width: 0.048, strength: -0.74 },
-        { at: 0.5, width: 0.05, strength: 0.84 },
-        { at: 0.79, width: 0.048, strength: -0.8 }
+        { at: 0.22, width: 0.048, strength: -0.68 },
+        { at: 0.52, width: 0.05, strength: 0.78 },
+        { at: 0.80, width: 0.048, strength: -0.74 }
       ],
       jolts: [
-        { at: 0.38, impulse: -0.46, label: 'CABLE SPLICE JOLT' },
-        { at: 0.68, impulse: 0.48, label: 'RIDGE WAKE SHOCK' }
+        { at: 0.37, impulse: -0.46, label: 'PENDULUM SWING JOLT' },
+        { at: 0.67, impulse: 0.48, label: 'SHEAVE TORQUE SHOCK' }
       ],
-      subtitle: 'Timberline crosswinds and splice jolts test sheave control.',
-      weather: 'CROSSWINDS • 2,410 M',
+      subtitle: 'Align tilting rotation back to vertical gravity after jolts.',
+      weather: 'SHEAR • 2,410 M',
       color: '#93c5fd',
       palette: {
         skyTop: '#0e1726',
@@ -162,29 +163,29 @@
       }
     },
     {
-      id: 'glacier-gorge',
-      name: 'Glacier Gorge',
+      id: 'crosswind-challenge',
+      number: 3,
+      name: 'Crosswind Challenge',
       elevation: '2,890 M',
-      difficulty: 'CHALLENGING',
-      duration: 42,
-      wind: 0.54,
+      difficulty: 'LEVEL 3 • CHALLENGING',
+      duration: 40,
+      wind: 0.58,
       turbulence: 0.17,
       towers: [0.19, 0.78],
       sag: 0.045,
       platform: PLATFORM_PRESETS['glacier-pod'],
       gusts: [
-        { at: 0.18, width: 0.045, strength: 0.85 },
-        { at: 0.41, width: 0.05, strength: -0.92 },
-        { at: 0.61, width: 0.05, strength: 0.96 },
-        { at: 0.84, width: 0.045, strength: -0.88 }
+        { at: 0.18, width: 0.048, strength: 0.86 },
+        { at: 0.40, width: 0.052, strength: -0.94 },
+        { at: 0.62, width: 0.052, strength: 0.96 },
+        { at: 0.84, width: 0.048, strength: -0.90 }
       ],
       jolts: [
-        { at: 0.31, impulse: 0.54, label: 'GLACIAL ICE IMPACT' },
-        { at: 0.52, impulse: -0.58, label: 'SPAN HARMONIC SNAP' },
-        { at: 0.71, impulse: 0.52, label: 'UPDRAFT SHEAR JOLT' }
+        { at: 0.30, impulse: 0.50, label: 'GORGE GUST IMPACT' },
+        { at: 0.71, impulse: -0.52, label: 'CABLE HARMONIC SNAP' }
       ],
-      subtitle: 'Deep long-span cable sway over icy gorge updrafts.',
-      weather: 'UPDRAFTS • 2,890 M',
+      subtitle: 'Sustained valley crosswinds push the span. Anticipate gusts.',
+      weather: 'GALE WINDS • 2,890 M',
       color: '#67e8f9',
       palette: {
         skyTop: '#0b1624',
@@ -202,30 +203,32 @@
       }
     },
     {
-      id: 'eagles-crest',
-      name: "Eagle's Crest",
+      id: 'multi-platform-sync',
+      number: 4,
+      name: 'Multi-Platform Synchronization',
       elevation: '3,260 M',
-      difficulty: 'HARD',
-      duration: 45,
-      wind: 0.66,
-      turbulence: 0.2,
+      difficulty: 'LEVEL 4 • HARD',
+      duration: 44,
+      wind: 0.64,
+      turbulence: 0.19,
       towers: [0.22, 0.52, 0.81],
       sag: 0.038,
+      multiPlatform: true,
       platform: PLATFORM_PRESETS['crest-hauler'],
       gusts: [
-        { at: 0.16, width: 0.045, strength: 0.94 },
-        { at: 0.36, width: 0.045, strength: -1.04 },
-        { at: 0.58, width: 0.048, strength: 1.02 },
-        { at: 0.76, width: 0.045, strength: -1.08 },
-        { at: 0.9, width: 0.042, strength: 0.86 }
+        { at: 0.16, width: 0.045, strength: 0.92 },
+        { at: 0.36, width: 0.045, strength: -1.00 },
+        { at: 0.58, width: 0.048, strength: 0.98 },
+        { at: 0.77, width: 0.045, strength: -1.04 },
+        { at: 0.90, width: 0.042, strength: 0.84 }
       ],
       jolts: [
-        { at: 0.27, impulse: -0.62, label: 'ROCKFALL VIBRATION' },
-        { at: 0.46, impulse: 0.64, label: 'SHEAVE SHOCKWAVE' },
-        { at: 0.67, impulse: -0.66, label: 'CABLE WHIP JOLT' }
+        { at: 0.27, impulse: -0.58, label: 'DUAL-SPAN RESONANCE' },
+        { at: 0.47, impulse: 0.60, label: 'COUNTER-CAR WAKE' },
+        { at: 0.68, impulse: -0.62, label: 'SYNCHRONIZED CABLE JOLT' }
       ],
-      subtitle: 'Sharp ridge shear and heavy cable shocks. Spin up Gyro on impact.',
-      weather: 'GUSTY • 3,260 M',
+      subtitle: 'Hold balance in sync with the paired counter-haul tramway.',
+      weather: 'DUAL SPAN • 3,260 M',
       color: '#fbbf24',
       palette: {
         skyTop: '#111827',
@@ -243,31 +246,33 @@
       }
     },
     {
-      id: 'tempest-summit',
-      name: 'Tempest Summit',
+      id: 'ultimate-mountain',
+      number: 5,
+      name: 'Ultimate Mountain Challenge',
       elevation: '4,120 M',
-      difficulty: 'EXTREME',
+      difficulty: 'LEVEL 5 • EXTREME',
       duration: 48,
-      wind: 0.78,
-      turbulence: 0.24,
+      wind: 0.76,
+      turbulence: 0.23,
       towers: [0.2, 0.48, 0.76],
       sag: 0.042,
+      multiPlatform: true,
       platform: PLATFORM_PRESETS['tempest-gyro'],
       gusts: [
-        { at: 0.14, width: 0.045, strength: -1.05 },
-        { at: 0.29, width: 0.045, strength: 1.12 },
-        { at: 0.47, width: 0.048, strength: -1.16 },
-        { at: 0.65, width: 0.048, strength: 1.15 },
-        { at: 0.81, width: 0.045, strength: -1.18 },
-        { at: 0.92, width: 0.04, strength: 0.95 }
+        { at: 0.14, width: 0.045, strength: -1.02 },
+        { at: 0.29, width: 0.045, strength: 1.08 },
+        { at: 0.47, width: 0.048, strength: -1.12 },
+        { at: 0.65, width: 0.048, strength: 1.12 },
+        { at: 0.81, width: 0.045, strength: -1.14 },
+        { at: 0.92, width: 0.04, strength: 0.92 }
       ],
       jolts: [
-        { at: 0.23, impulse: 0.68, label: 'SQUALL IMPACT JOLT' },
-        { at: 0.39, impulse: -0.72, label: 'ICE SLAB SHOCK' },
-        { at: 0.56, impulse: 0.74, label: 'CABLE RESONANCE SNAP' },
-        { at: 0.73, impulse: -0.7, label: 'SUMMIT SHEAR JOLT' }
+        { at: 0.23, impulse: 0.64, label: 'SQUALL IMPACT JOLT' },
+        { at: 0.39, impulse: -0.68, label: 'ICE SLAB SHOCK' },
+        { at: 0.56, impulse: 0.70, label: 'CABLE RESONANCE SNAP' },
+        { at: 0.73, impulse: -0.68, label: 'SUMMIT SHEAR JOLT' }
       ],
-      subtitle: 'Extreme alpine squall. Master cable-sheave gyro timing to survive.',
+      subtitle: 'High-altitude alpine squall. Master every gyro technique to summit.',
       weather: 'SQUALL • 4,120 M',
       color: '#f87171',
       palette: {

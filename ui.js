@@ -5,6 +5,7 @@
   const GyroCable = (global.GyroCable = global.GyroCable || {});
 
   const RECORDS_KEY = 'gyrocable.records.v1';
+  const UNLOCKED_KEY = 'gyrocable.unlocked.v1';
   const SETTINGS_KEY = 'gyrocable.settings.v1';
   const byId = (id) => document.getElementById(id);
 
@@ -41,7 +42,7 @@
     onSoundToggle,
     onSettingsChange
   }) {
-    const { LEVELS } = GyroCable.Levels;
+    const { LEVELS, getLevel, getNextLevel } = GyroCable.Levels;
     const {
       GAME_STATES,
       PHYSICS_CONSTANTS,
@@ -77,6 +78,23 @@
     const resetRecordsBtn = byId('setting-reset-records');
 
     let records = loadJson(RECORDS_KEY, {});
+    const unlockedIds = new Set(loadJson(UNLOCKED_KEY, [LEVELS[0].id]));
+
+    function normalizeUnlocked() {
+      unlockedIds.add(LEVELS[0].id);
+      for (let i = 1; i < LEVELS.length; i++) {
+        if (records[LEVELS[i - 1].id]) {
+          unlockedIds.add(LEVELS[i].id);
+        }
+      }
+      saveJson(UNLOCKED_KEY, Array.from(unlockedIds));
+    }
+    normalizeUnlocked();
+
+    function isLevelUnlocked(levelId) {
+      return unlockedIds.has(levelId);
+    }
+
     const settings = Object.assign(
       { sound: true, shake: true, gravityGuide: true },
       loadJson(SETTINGS_KEY, {})
@@ -129,13 +147,17 @@
       levelSelect.textContent = '';
       LEVELS.forEach((level) => {
         const option = document.createElement('option');
+        const unlocked = isLevelUnlocked(level.id);
         const rec = records[level.id];
         const starsText = rec && rec.stars ? ' ★'.repeat(rec.stars) : '';
         option.value = level.id;
-        option.textContent = `${level.name}${starsText}`;
+        option.disabled = !unlocked;
+        option.textContent = unlocked
+          ? `${level.number}. ${level.name}${starsText}`
+          : `${level.number}. ${level.name} [LOCKED]`;
         levelSelect.append(option);
       });
-      levelSelect.value = previous;
+      levelSelect.value = isLevelUnlocked(previous) ? previous : LEVELS[0].id;
     }
 
     function renderLevelCards() {
@@ -143,60 +165,76 @@
       container.textContent = '';
       const currentId = levelSelect.value || LEVELS[0].id;
 
-      LEVELS.forEach((level) => {
+      LEVELS.forEach((level, idx) => {
+        const unlocked = isLevelUnlocked(level.id);
         const rec = records[level.id];
         const card = document.createElement('button');
         card.type = 'button';
-        card.className = `level-card${level.id === currentId ? ' is-selected' : ''}`;
+        card.disabled = !unlocked;
+        card.className = `level-card${level.id === currentId && unlocked ? ' is-selected' : ''}${unlocked ? '' : ' is-locked'}`;
 
         const left = document.createElement('div');
         const titleRow = document.createElement('div');
         titleRow.className = 'level-card-title';
 
         const title = document.createElement('strong');
-        title.textContent = level.name;
+        title.textContent = `Level ${level.number}: ${level.name}`;
 
-        const diff = document.createElement('span');
-        diff.className = 'difficulty-tag';
-        diff.textContent = level.difficulty;
-        diff.style.color = level.color;
+        const statePill = document.createElement('span');
+        statePill.className = `level-state-pill ${!unlocked ? 'is-locked' : rec ? 'is-cleared' : 'is-unlocked'}`;
+        statePill.textContent = !unlocked ? 'LOCKED' : rec ? 'COMPLETED' : 'UNLOCKED';
 
-        titleRow.append(title, diff);
+        titleRow.append(title, statePill);
 
         const meta = document.createElement('div');
         meta.className = 'level-card-meta';
-        const joltCount = (level.jolts && level.jolts.length) || 0;
-        const gustCount = (level.gusts && level.gusts.length) || 0;
-        const model = level.platform ? level.platform.modelName : 'MK I SHUTTLE';
-        meta.textContent = `${level.elevation} • ${model} • ${gustCount} GUSTS • ${joltCount} JOLTS`;
+        if (unlocked) {
+          const joltCount = (level.jolts && level.jolts.length) || 0;
+          const gustCount = (level.gusts && level.gusts.length) || 0;
+          const model = level.platform ? level.platform.modelName : 'MK I SHUTTLE';
+          meta.textContent = `${level.elevation} • ${model} • ${gustCount} GUSTS • ${joltCount} JOLTS`;
+        } else {
+          const prevLevel = LEVELS[idx - 1];
+          meta.textContent = `Complete Level ${prevLevel.number} (${prevLevel.name}) to unlock`;
+        }
 
         left.append(titleRow, meta);
 
         const right = document.createElement('div');
         right.className = 'level-card-right';
 
-        const starsRow = document.createElement('div');
-        starsRow.className = 'level-card-stars';
-        const earned = (rec && rec.stars) || 0;
-        for (let i = 1; i <= 3; i++) {
-          const img = document.createElement('img');
-          img.src = 'assets/summit-star.svg';
-          img.alt = '';
-          if (i > earned) img.classList.add('star-dim');
-          starsRow.append(img);
+        if (unlocked) {
+          const starsRow = document.createElement('div');
+          starsRow.className = 'level-card-stars';
+          const earned = (rec && rec.stars) || 0;
+          for (let i = 1; i <= 3; i++) {
+            const img = document.createElement('img');
+            img.src = 'assets/summit-star.svg';
+            img.alt = '';
+            if (i > earned) img.classList.add('star-dim');
+            starsRow.append(img);
+          }
+
+          const score = document.createElement('span');
+          score.className = 'level-card-score';
+          score.textContent = rec ? `${rec.score} PTS • ${rec.avgStability}%` : 'READY TO FLY';
+
+          right.append(starsRow, score);
+        } else {
+          const lockIcon = document.createElement('span');
+          lockIcon.className = 'level-lock-badge';
+          lockIcon.textContent = 'LOCKED';
+          right.append(lockIcon);
         }
 
-        const score = document.createElement('span');
-        score.className = 'level-card-score';
-        score.textContent = rec ? `${rec.score} PTS • ${rec.avgStability}%` : 'UNPLAYED';
-
-        right.append(starsRow, score);
         card.append(left, right);
 
-        card.addEventListener('click', () => {
-          closeModal();
-          onPlayFromHome(level.id);
-        });
+        if (unlocked) {
+          card.addEventListener('click', () => {
+            closeModal();
+            onPlayFromHome(level.id);
+          });
+        }
 
         container.append(card);
       });
@@ -213,8 +251,9 @@
     }
 
     function updateHomeQueuedRoute(level) {
-      byId('home-selected-route').textContent = `${level.name} • ${level.difficulty} (${level.elevation})`;
-      byId('home-route-badge').textContent = `${LEVELS.length} ROUTES`;
+      const unlockedCount = LEVELS.filter((l) => isLevelUnlocked(l.id)).length;
+      byId('home-selected-route').textContent = `Level ${level.number}: ${level.name} (${level.elevation})`;
+      byId('home-route-badge').textContent = `${unlockedCount}/${LEVELS.length} UNLOCKED`;
     }
 
     // Wire Home Screen & Modal Events
@@ -261,9 +300,17 @@
     });
     resetRecordsBtn.addEventListener('click', () => {
       records = {};
+      unlockedIds.clear();
+      unlockedIds.add(LEVELS[0].id);
       saveJson(RECORDS_KEY, records);
+      saveJson(UNLOCKED_KEY, [LEVELS[0].id]);
       populateRouteOptions();
-      updateRouteBestLabel(levelSelect.value || LEVELS[0].id);
+      const firstLevel = getLevel(LEVELS[0].id);
+      levelSelect.value = firstLevel.id;
+      updateRouteBestLabel(firstLevel.id);
+      updateHomeQueuedRoute(firstLevel);
+      if (activeModal === 'levels') renderLevelCards();
+      onLevelChange(firstLevel.id);
       resetRecordsBtn.textContent = 'Cleared';
       setTimeout(() => {
         resetRecordsBtn.textContent = 'Reset';
@@ -305,9 +352,11 @@
         homeButton.hidden = isHome;
       },
 
+      isLevelUnlocked,
+
       setLevel(level) {
         levelSelect.value = level.id;
-        byId('level-name').textContent = level.name.toUpperCase();
+        byId('level-name').textContent = `LVL ${level.number}: ${level.name.toUpperCase()}`;
         byId('difficulty-badge').textContent = level.difficulty;
         byId('difficulty-badge').style.color = level.color;
         byId('weather-label').textContent = level.weather;
@@ -329,10 +378,20 @@
         };
         records[sim.level.id] = next;
         saveJson(RECORDS_KEY, records);
+
+        const nextLevel = getNextLevel(sim.level.id);
+        let newlyUnlocked = null;
+        if (nextLevel && !isLevelUnlocked(nextLevel.id)) {
+          unlockedIds.add(nextLevel.id);
+          saveJson(UNLOCKED_KEY, Array.from(unlockedIds));
+          newlyUnlocked = nextLevel;
+        }
+
         populateRouteOptions();
         levelSelect.value = sim.level.id;
         updateRouteBestLabel(sim.level.id);
-        return next;
+        updateHomeQueuedRoute(sim.level);
+        return { record: next, newlyUnlocked };
       },
 
       setOverlay({ visible, eyebrow, title, copy, button, stats = null, showNextLevel = false }) {
