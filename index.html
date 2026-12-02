@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b1722">
+    <meta name="description" content="Ride the alpine cable and master shifting mountain winds in GyroCable: Mountain Stabilization Challenge.">
+    <title>GyroCable: Mountain Stabilization Challenge</title>
+    <link rel="icon" href="assets/gyro-mark.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="GyroCable home">
+          <img src="assets/gyro-mark.svg" alt="" width="34" height="34">
+          <span>GYRO<span class="brand-accent">CABLE</span></span>
+        </a>
+        <div class="topbar-meta"><span class="live-dot"></span> ALPINE FLIGHT DECK</div>
+        <button class="icon-button" id="sound-toggle" type="button" aria-pressed="true" aria-label="Turn sound off" title="Toggle sound effects">♫</button>
+      </header>
+
+      <section class="game-layout" aria-label="GyroCable game">
+        <div class="game-stage">
+          <canvas id="game-canvas" aria-label="Cable car crossing the mountain. Use Left and Right arrows or A and D to counter-steer, and Space to engage the Gyro Stabilizer."></canvas>
+
+          <div class="stage-topline">
+            <div class="level-chip">
+              <span class="chip-dot"></span>
+              <span id="level-name">THE FIRST RIDGE</span>
+              <span class="difficulty-tag" id="difficulty-badge">EASY</span>
+            </div>
+            <div class="weather-chip">
+              <span id="weather-icon">◌</span>
+              <span id="weather-label">CALM AIR • 1,840 M</span>
+            </div>
+          </div>
+
+          <div class="hud-row">
+            <div class="hud-card progress-card">
+              <div class="hud-label"><span>ROUTE PROGRESS</span><strong id="progress-value">0%</strong></div>
+              <div class="progress-track"><div id="progress-fill"></div></div>
+            </div>
+
+            <div class="gust-alert" id="gust-alert" hidden aria-live="polite">
+              <span class="gust-pulse"></span>
+              <span id="gust-alert-text">INCOMING GUST</span>
+            </div>
+
+            <div class="hud-metrics">
+              <div class="hud-card score-card">
+                <span class="hud-label">SCORE</span>
+                <strong id="score-value">0</strong>
+              </div>
+              <div class="hud-card timer-card">
+                <span class="hud-label">FLIGHT TIME</span>
+                <strong id="timer-value">00:00</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="center-overlay" id="game-overlay">
+            <div class="overlay-card">
+              <span class="eyebrow" id="overlay-eyebrow">MOUNTAIN STABILIZATION CHALLENGE</span>
+              <h1 id="overlay-title">Find your<br><span>balance.</span></h1>
+              <p id="overlay-copy">Keep the cabin steady as you ride the cable through shifting alpine winds.</p>
+
+              <div class="overlay-stats" id="overlay-stats" hidden>
+                <div class="stars-row" id="overlay-stars" aria-label="Flight rating"></div>
+                <div class="stats-grid">
+                  <div><span>AVG STABILITY</span><strong id="stat-stability">100%</strong></div>
+                  <div><span>PEAK TILT</span><strong id="stat-tilt">0.0°</strong></div>
+                  <div><span>SCORE</span><strong id="stat-score">0</strong></div>
+                  <div><span>ROUTE BEST</span><strong id="stat-best">0</strong></div>
+                </div>
+              </div>
+
+              <div class="overlay-actions">
+                <button class="primary-button" id="start-button" type="button">
+                  <span>Start the ride</span><span aria-hidden="true">→</span>
+                </button>
+                <button class="secondary-action-button" id="next-level-button" type="button" hidden>
+                  <span>Next route</span><span aria-hidden="true">↗</span>
+                </button>
+              </div>
+
+              <div class="overlay-hint">
+                <kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> steer
+                <span class="hint-sep">•</span>
+                <kbd>SPACE</kbd> gyro dampen
+              </div>
+            </div>
+          </div>
+
+          <div class="pause-banner" id="pause-banner" hidden>
+            PAUSED
+            <span>Press P to resume • R to restart</span>
+          </div>
+
+          <div class="stage-footer">
+            <span><i class="legend-line"></i> CABLE ROUTE</span>
+            <span><i class="legend-dot"></i> WIND GUST ZONE</span>
+            <span><i class="legend-tower"></i> PYLON</span>
+            <span class="stage-version">GC—02</span>
+          </div>
+        </div>
+
+        <aside class="control-panel">
+          <div class="panel-heading">
+            <div>
+              <span class="eyebrow">PILOT CONSOLE</span>
+              <h2>Stabilizer</h2>
+            </div>
+            <span class="status-pill" id="flight-status"><i></i> STANDBY</span>
+          </div>
+
+          <div class="stability-block">
+            <div class="section-label"><span>CABIN STABILITY</span><span id="stability-word">OPTIMAL</span></div>
+            <div class="stability-meter" role="meter" aria-label="Cabin stability" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" id="stability-meter">
+              <div class="meter-zones"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              <div class="meter-needle" id="meter-needle"></div>
+            </div>
+            <div class="meter-scale"><span>UNSTABLE</span><span>STEADY</span><span>UNSTABLE</span></div>
+          </div>
+
+          <div class="angle-readout">
+            <div><span class="section-label">CABIN TILT</span><strong id="tilt-value">0.0°</strong></div>
+            <div class="tilt-ring" id="tilt-ring"><span id="tilt-direction">—</span></div>
+          </div>
+
+          <div class="gyro-block">
+            <div class="section-label"><span>GYRO FLYWHEEL</span><span id="gyro-state">READY</span></div>
+            <div class="gyro-bar-row">
+              <div class="gyro-track"><i id="gyro-fill"></i></div>
+              <strong id="gyro-percent">100%</strong>
+            </div>
+          </div>
+
+          <div class="wind-block">
+            <div class="section-label"><span>WIND CONDITIONS</span><span id="wind-direction">—</span></div>
+            <div class="wind-reading">
+              <img class="wind-vane" id="wind-vane" src="assets/wind-vane.svg" alt="" width="16" height="16">
+              <div class="wind-track"><i id="wind-fill"></i></div>
+              <strong id="wind-value">0</strong><small>km/h</small>
+            </div>
+            <div class="wind-caption" id="wind-caption">A quiet dawn climb. Keep the cabin centered.</div>
+          </div>
+
+          <div class="control-instructions">
+            <span class="section-label">COUNTER-STEER &amp; GYRO</span>
+            <div class="key-guide">
+              <div class="key-side" id="key-left"><kbd>←</kbd><span>LEFT</span></div>
+              <div class="key-side" id="key-gyro"><kbd>SPC</kbd><span>GYRO</span></div>
+              <div class="key-side" id="key-right"><kbd>→</kbd><span>RIGHT</span></div>
+            </div>
+            <div class="touch-controls" aria-label="Touch controls">
+              <button type="button" class="steer-button" data-steer="-1" aria-label="Lean left">←</button>
+              <button type="button" class="gyro-touch-button" data-gyro="1" aria-label="Engage gyro stabilizer">GYRO</button>
+              <button type="button" class="steer-button" data-steer="1" aria-label="Lean right">→</button>
+            </div>
+            <p>Counter the sway. Hold <kbd>Space</kbd> to dampen heavy gusts.</p>
+          </div>
+
+          <div class="panel-bottom">
+            <label class="level-select-label" for="level-select">ROUTE</label>
+            <select id="level-select" aria-label="Select route"></select>
+            <div class="route-best" id="route-best">NO FLIGHT RECORDED</div>
+            <div class="panel-actions">
+              <button type="button" class="secondary-button" id="pause-button">Pause <kbd>P</kbd></button>
+              <button type="button" class="secondary-button" id="restart-button">Restart <kbd>R</kbd></button>
+            </div>
+          </div>
+        </aside>
+      </section>
+
+      <footer class="page-footer">
+        <span>GYROCABLE FLIGHT SYSTEMS</span>
+        <span>STAY LIGHT. STAY LEVEL.</span>
+        <span>ALPINE TELEMETRY MK II</span>
+      </footer>
+    </main>
+    <script defer src="levels.js"></script>
+    <script defer src="physics.js"></script>
+    <script defer src="controls.js"></script>
+    <script defer src="ui.js"></script>
+    <script defer src="game.js"></script>
+  </body>
+</html>
