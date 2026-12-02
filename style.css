@@ -570,6 +570,15 @@ button { color: inherit; }
   border-color: rgba(125, 211, 252, .7);
   box-shadow: 0 0 14px rgba(56, 189, 248, .3);
 }
+.gravity-hud-card.is-warning {
+  border-color: rgba(251, 191, 36, .85);
+  box-shadow: 0 0 14px rgba(251, 191, 36, .35);
+}
+.gust-alert.is-warning {
+  border-color: rgba(251, 191, 36, .88);
+  color: #fef3c7;
+  background: rgba(58, 38, 12, .88);
+}
 .action-pips {
   display: inline-flex;
   align-items: center;

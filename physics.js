@@ -131,7 +131,7 @@
       maxTilt: 0,
       smoothedSteer: 0,
 
-      // Gravity direction state (rotates 90 deg CW every 5th valid player action on advanced level)
+      // Gravity direction state (rotates 90 deg CW on scheduled or action-based shifts)
       gravityStep: 0,
       gravityShiftCount: 0,
       gravityVisualAngle: 0,
@@ -140,6 +140,8 @@
       gravityDegrees: 0,
       gravityTorque: 0,
       gravityShiftBannerTimer: 0,
+      triggeredGravitySchedule: new Set(),
+      upcomingGravityShift: null, // { label, degrees, distance, byAction }
       playerActions: 0,
       actionsUntilShift: shiftInterval,
       lastActionSeq: initialActionSeq,
@@ -243,9 +245,56 @@
     if (sim.gravityShiftBannerTimer > 0) {
       sim.gravityShiftBannerTimer = Math.max(0, sim.gravityShiftBannerTimer - frameDt);
     }
-    // Smooth visual rotation of the gravity arrow toward current 90 deg CW step
+
+    // Scheduled major gravity rotations along route (e.g. Level 2: Gravity Rotation)
+    const schedule = sim.level.gravitySchedule || [];
+    for (let i = 0; i < schedule.length; i++) {
+      const evt = schedule[i];
+      if (!sim.triggeredGravitySchedule.has(i) && sim.progress >= evt.at) {
+        sim.triggeredGravitySchedule.add(i);
+        const targetStep = ((evt.step % 4) + 4) % 4;
+        const cwDelta = (targetStep - sim.gravityStep + 4) % 4 || 4;
+        sim.gravityShiftCount += cwDelta;
+        sim.gravityStep = targetStep;
+        const nextDir = GRAVITY_DIRECTIONS[sim.gravityStep];
+        sim.gravityDirection = { x: nextDir.x, y: nextDir.y };
+        sim.gravityLabel = nextDir.label;
+        sim.gravityDegrees = nextDir.degrees;
+        sim.gravityShiftBannerTimer = 1.75;
+        sim.cableSwayVelocity += 0.036;
+      }
+    }
+
+    // Difficulty warning lookahead before major gravity changes (scheduled or next-action)
+    const nextScheduled = schedule.find((evt, idx) => {
+      if (sim.triggeredGravitySchedule.has(idx)) return false;
+      const dist = evt.at - sim.progress;
+      return dist > 0 && dist <= 0.08;
+    });
+    if (nextScheduled) {
+      const targetDir = GRAVITY_DIRECTIONS[((nextScheduled.step % 4) + 4) % 4];
+      sim.upcomingGravityShift = {
+        label: targetDir.label,
+        degrees: targetDir.degrees,
+        distance: nextScheduled.at - sim.progress,
+        byAction: false
+      };
+    } else if (shiftInterval > 0 && sim.actionsUntilShift === 1) {
+      const nextStep = (sim.gravityStep + 1) % 4;
+      const targetDir = GRAVITY_DIRECTIONS[nextStep];
+      sim.upcomingGravityShift = {
+        label: targetDir.label,
+        degrees: targetDir.degrees,
+        distance: 0,
+        byAction: true
+      };
+    } else {
+      sim.upcomingGravityShift = null;
+    }
+
+    // Smooth visual rotation of the gravity arrow toward current gravity orientation
     const targetVisualAngle = sim.gravityShiftCount * (Math.PI * 0.5);
-    sim.gravityVisualAngle += (targetVisualAngle - sim.gravityVisualAngle) * Math.min(1, frameDt * 12);
+    sim.gravityVisualAngle += (targetVisualAngle - sim.gravityVisualAngle) * Math.min(1, frameDt * 9);
 
     const subSteps = Math.max(1, Math.ceil(frameDt / PHYSICS_CONSTANTS.FIXED_DT));
     const dt = frameDt / subSteps;
@@ -269,9 +318,12 @@
     sim.cableSpeed = (1 / sim.level.duration) * speedFactor * rapidMod;
     sim.progress = Math.min(1, sim.progress + sim.cableSpeed * dt);
 
-    // 2. Wind force (ambient crosswind + turbulence + gust zones)
-    const ambientCrosswind = Math.sin(sim.elapsed * 0.72) * sim.level.wind * 0.34;
-    const turbScale = sim.level.turbulence ?? sim.level.wind * 0.24;
+    // 2. Wind force (with dynamic changing crosswind strength when windVariable is enabled)
+    const windStrengthWave = sim.level.windVariable
+      ? 0.45 + 0.85 * (0.5 + 0.5 * Math.sin(sim.elapsed * 0.44))
+      : 1;
+    const ambientCrosswind = Math.sin(sim.elapsed * 0.72) * sim.level.wind * 0.36 * windStrengthWave;
+    const turbScale = (sim.level.turbulence ?? sim.level.wind * 0.24) * windStrengthWave;
     const turbulence =
       (Math.sin(sim.elapsed * 2.1) * 0.65 + Math.cos(sim.elapsed * 3.6) * 0.35) *
       turbScale *
@@ -365,12 +417,14 @@
       if (sim.activeJolt.timer <= 0) sim.activeJolt = null;
     }
 
-    // 4. Cable oscillation (damped spring harmonic sway driven by wind gusts & shocks)
+    // 4. Cable oscillation (supports faster cable sway via swaySpeedScale / swayAmpScale)
+    const swaySpeed = sim.level.swaySpeedScale ?? 1;
+    const swayAmp = sim.level.swayAmpScale ?? 1;
     const spanWave = getSpanFactor(sim.progress, towers);
-    const swayExcitation = (Math.abs(gustForce) * 0.045 + Math.abs(rawWindForce) * 0.014) * spanWave;
-    const swaySpring = -C.CABLE_SWAY_STIFFNESS * sim.cableSway;
-    const swayDamper = -C.CABLE_SWAY_DAMPING * sim.cableSwayVelocity;
-    sim.cableSwayVelocity += (swaySpring + swayDamper + swayExcitation * Math.sin(sim.elapsed * 4.2)) * dt;
+    const swayExcitation = (Math.abs(gustForce) * 0.045 + Math.abs(rawWindForce) * 0.015) * spanWave * swayAmp;
+    const swaySpring = -(C.CABLE_SWAY_STIFFNESS * swaySpeed * swaySpeed) * sim.cableSway;
+    const swayDamper = -(C.CABLE_SWAY_DAMPING * swaySpeed) * sim.cableSwayVelocity;
+    sim.cableSwayVelocity += (swaySpring + swayDamper + swayExcitation * Math.sin(sim.elapsed * 4.2 * swaySpeed)) * dt;
     sim.cableSway += sim.cableSwayVelocity * dt;
     sim.swayTorque = sim.cableSwayVelocity * C.CABLE_SWAY_COUPLING;
 

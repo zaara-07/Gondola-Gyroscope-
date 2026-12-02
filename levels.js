@@ -129,23 +129,37 @@
       name: 'Gravity Rotation',
       elevation: '2,410 M',
       difficulty: 'LEVEL 2 • MODERATE',
-      duration: 36,
-      wind: 0.38,
-      turbulence: 0.13,
-      towers: [0.24, 0.56, 0.82],
-      sag: 0.038,
+      duration: 38,
+      wind: 0.46,
+      windVariable: true,
+      turbulence: 0.15,
+      towers: [0.18, 0.36, 0.56, 0.74, 0.89],
+      sag: 0.036,
+      swaySpeedScale: 1.55,
+      swayAmpScale: 1.35,
+      multiPlatform: true,
+      rapidReposition: true,
+      gravitySchedule: [
+        { at: 0.27, step: 1 },
+        { at: 0.54, step: 3 },
+        { at: 0.79, step: 0 }
+      ],
       platform: PLATFORM_PRESETS['timber-cruiser'],
       gusts: [
-        { at: 0.22, width: 0.048, strength: -0.68 },
-        { at: 0.52, width: 0.05, strength: 0.78 },
-        { at: 0.80, width: 0.048, strength: -0.74 }
+        { at: 0.21, width: 0.048, strength: -0.72 },
+        { at: 0.45, width: 0.05, strength: 0.82 },
+        { at: 0.69, width: 0.05, strength: -0.84 },
+        { at: 0.86, width: 0.045, strength: 0.72 }
       ],
       jolts: [
-        { at: 0.37, impulse: -0.46, label: 'PENDULUM SWING JOLT' },
-        { at: 0.67, impulse: 0.48, label: 'SHEAVE TORQUE SHOCK' }
+        { at: 0.15, impulse: 0.38, label: 'NODE ENTRY JOLT' },
+        { at: 0.33, impulse: -0.46, label: 'PENDULUM SWING JOLT' },
+        { at: 0.48, impulse: 0.48, label: 'REPOSITIONING SHOCK' },
+        { at: 0.65, impulse: -0.50, label: 'SHEAVE TORQUE JOLT' },
+        { at: 0.84, impulse: 0.42, label: 'APPROACH CABLE SNAP' }
       ],
-      subtitle: 'Align tilting rotation back to vertical gravity after jolts.',
-      weather: 'SHEAR • 2,410 M',
+      subtitle: 'Multiple nodes, rapid cable sway, and scheduled gravity shifts.',
+      weather: 'VARIABLE SHEAR • 2,410 M',
       color: '#93c5fd',
       palette: {
         skyTop: '#0e1726',

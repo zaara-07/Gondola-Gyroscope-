@@ -271,11 +271,14 @@
       const prevTowers = sim.crossedTowers.size;
       const prevJolts = sim.triggeredJolts.size;
       const prevGravityShifts = sim.gravityShiftCount || 0;
+      const hadGravityWarning = Boolean(sim.upcomingGravityShift);
 
       stepSimulation(sim, input, dt);
 
       if ((sim.gravityShiftCount || 0) > prevGravityShifts) {
         sound.playGravityShift();
+      } else if (!hadGravityWarning && sim.upcomingGravityShift) {
+        sound.playGravityWarning();
       } else if (sim.triggeredJolts.size > prevJolts) {
         sound.playJolt();
       } else if (sim.crossedTowers.size > prevTowers) {
@@ -354,14 +357,24 @@
 
     ctx.save();
 
-    // 0. Live Gravity-Direction Vector Arrow (rotates 90 deg CW on gravity shifts)
+    // 0. Live Gravity-Direction Vector Arrow & Rotation Animation
     if (showGravityLine) {
       const vecLen = armLength + deckH * 0.96;
       ctx.save();
       ctx.translate(pivotX, pivotY);
+
+      if (gravityShiftFlash && !noMotion) {
+        const ringR = 22 * scale + Math.sin(time * 12) * 3;
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+        ctx.lineWidth = 1.6 * scale;
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, gravityAngle - 1.1, gravityAngle + 0.4);
+        ctx.stroke();
+      }
+
       ctx.rotate(gravityAngle);
-      ctx.strokeStyle = gravityShiftFlash ? 'rgba(125, 211, 252, 0.92)' : 'rgba(147, 197, 253, 0.54)';
-      ctx.lineWidth = gravityShiftFlash ? 2 : 1.3;
+      ctx.strokeStyle = gravityShiftFlash ? 'rgba(125, 211, 252, 0.95)' : 'rgba(147, 197, 253, 0.54)';
+      ctx.lineWidth = gravityShiftFlash ? 2.2 : 1.3;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(0, 6 * scale);
@@ -721,6 +734,10 @@
       playGravityShift() {
         playTone(310, 0.12, 'sine', 0.045, 0);
         playTone(465, 0.16, 'triangle', 0.04, 0.06);
+      },
+      playGravityWarning() {
+        playTone(520, 0.08, 'sine', 0.03, 0);
+        playTone(520, 0.08, 'sine', 0.03, 0.11);
       },
       playVictory() {
         playTone(523.25, 0.16, 'sine', 0.045, 0);
@@ -1555,6 +1572,35 @@
             : 'rgba(248, 113, 113, 0.68)';
         const size = isUpcoming ? 6 : 4.4;
         ctx.fillRect(-size / 2, -size / 2, size, size);
+        ctx.restore();
+      });
+
+      // Scheduled Gravity Rotation Nodes along route
+      (currentSim.level.gravitySchedule || []).forEach((evt, idx) => {
+        const triggered = currentSim.triggeredGravitySchedule.has(idx);
+        const point = cablePoint(w, h, evt.at, currentSim);
+        const dist = evt.at - currentSim.progress;
+        const isWarning = !triggered && dist > 0 && dist <= 0.08;
+        const y = point.y - 24;
+
+        ctx.save();
+        ctx.fillStyle = triggered
+          ? 'rgba(125, 211, 252, 0.2)'
+          : isWarning
+            ? 'rgba(251, 191, 36, 0.92)'
+            : 'rgba(125, 211, 252, 0.55)';
+        ctx.strokeStyle = isWarning ? '#fef3c7' : '#bae6fd';
+        ctx.lineWidth = isWarning ? 1.8 : 1;
+        ctx.beginPath();
+        ctx.arc(point.x, y, isWarning ? 8 : 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = '700 8px "DM Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#09111b';
+        ctx.fillText('G', point.x, y + 0.5);
         ctx.restore();
       });
     }

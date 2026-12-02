@@ -497,6 +497,7 @@
           gravArrow.style.transform = `rotate(${(sim.gravityShiftCount || 0) * 90}deg)`;
           gravVal.textContent = `${gravDeg}°`;
           gravCard.classList.toggle('is-shifted', sim.gravityShiftBannerTimer > 0);
+          gravCard.classList.toggle('is-warning', Boolean(sim.upcomingGravityShift) && sim.gravityShiftBannerTimer <= 0);
         }
         if (actionPipsEl) {
           actionPipsEl.hidden = shiftInterval === 0;
@@ -532,7 +533,9 @@
         } else if (sim.state === GAME_STATES.PAUSED) {
           objectiveText = 'Simulation paused — press P to resume';
         } else if (sim.gravityShiftBannerTimer > 0) {
-          objectiveText = `Gravity shifted 90° CW (${gravLabel}) — adapt gyro!`;
+          objectiveText = `Gravity shifted (${gravLabel} ${gravDeg}°) — stabilize platforms!`;
+        } else if (sim.upcomingGravityShift) {
+          objectiveText = `⚠ WARNING: Gravity shifting to ${sim.upcomingGravityShift.label} (${sim.upcomingGravityShift.degrees}°)`;
         } else if (sim.activeJolt) {
           objectiveText = `Absorb ${sim.activeJolt.label.toLowerCase()} & center tilt`;
         } else if (gustActive) {
@@ -626,25 +629,32 @@
         if (sim.state === GAME_STATES.PLAYING && sim.gravityShiftBannerTimer > 0) {
           gustAlert.hidden = false;
           gustAlert.classList.add('is-gravity');
-          gustAlert.classList.remove('is-active', 'is-jolt');
-          byId('gust-alert-text').textContent = `GRAVITY SHIFT 90° CW → ${gravLabel} (${gravDeg}°)`;
+          gustAlert.classList.remove('is-active', 'is-jolt', 'is-warning');
+          byId('gust-alert-text').textContent = `GRAVITY ROTATED → ${gravLabel} (${gravDeg}°)`;
+        } else if (sim.state === GAME_STATES.PLAYING && sim.upcomingGravityShift) {
+          gustAlert.hidden = false;
+          gustAlert.classList.add('is-warning');
+          gustAlert.classList.remove('is-active', 'is-jolt', 'is-gravity');
+          byId('gust-alert-text').textContent = sim.upcomingGravityShift.byAction
+            ? `⚠ WARNING: NEXT ACTION SHIFTS GRAVITY → ${sim.upcomingGravityShift.label}`
+            : `⚠ GRAVITY WARNING: SHIFTING TO ${sim.upcomingGravityShift.label} (${sim.upcomingGravityShift.degrees}°)`;
         } else if (sim.state === GAME_STATES.PLAYING && sim.activeJolt) {
           gustAlert.hidden = false;
           gustAlert.classList.add('is-jolt');
-          gustAlert.classList.remove('is-active', 'is-gravity');
+          gustAlert.classList.remove('is-active', 'is-gravity', 'is-warning');
           byId('gust-alert-text').textContent = `JOLT: ${sim.activeJolt.label}`;
         } else if (sim.state === GAME_STATES.PLAYING && gustActive) {
           gustAlert.hidden = false;
-          gustAlert.classList.remove('is-jolt', 'is-gravity');
+          gustAlert.classList.remove('is-jolt', 'is-gravity', 'is-warning');
           gustAlert.classList.add('is-active');
           byId('gust-alert-text').textContent = `CROSSWIND GUST ${sim.gustForce < 0 ? '←' : '→'}`;
         } else if (sim.state === GAME_STATES.PLAYING && sim.upcomingJolt) {
           gustAlert.hidden = false;
-          gustAlert.classList.remove('is-active', 'is-jolt', 'is-gravity');
+          gustAlert.classList.remove('is-active', 'is-jolt', 'is-gravity', 'is-warning');
           byId('gust-alert-text').textContent = `JOLT AHEAD: ${sim.upcomingJolt.label}`;
         } else if (sim.state === GAME_STATES.PLAYING && sim.upcomingGust) {
           gustAlert.hidden = false;
-          gustAlert.classList.remove('is-active', 'is-jolt', 'is-gravity');
+          gustAlert.classList.remove('is-active', 'is-jolt', 'is-gravity', 'is-warning');
           const dir = sim.upcomingGust.direction < 0 ? '← LEFT' : 'RIGHT →';
           byId('gust-alert-text').textContent = `GUST AHEAD (${dir})`;
         } else {
