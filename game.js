@@ -235,10 +235,13 @@
       sound.playCrash();
       ui.setOverlay({
         visible: true,
-        eyebrow: `LEVEL ${sim.level.number} • STABILITY LOST`,
-        title: 'Tramway<br><span>capsized.</span>',
+        isFailure: true,
+        failureTag: sim.loseCategory || 'STABILITY FAILURE',
+        eyebrow: `LEVEL ${sim.level.number} • MISSION FAILED`,
+        title: sim.loseCategory === 'TIME EXPIRED' ? 'Time<br><span>expired.</span>' : 'Stabilization<br><span>failed.</span>',
         copy: `${sim.loseReason || 'Tilt exceeded safe limits.'} Reached ${Math.round(sim.progress * 100)}% of ${sim.level.name}.`,
         button: 'Retry',
+        showLevelSelect: true,
         stats: {
           stars: 0,
           elapsed: sim.elapsed,
@@ -787,9 +790,18 @@
         gyroOsc.frequency.setTargetAtTime(95 + (currentSim.gyroRpm / 9400) * 110, now, 0.08);
         gyroGain.gain.setTargetAtTime(currentSim.gyroActive ? 0.024 : 0.004, now, 0.06);
 
-        if (getStability(currentSim) < 34 && timeSec - lastWarnAt > 0.75) {
-          lastWarnAt = timeSec;
-          playTone(740, 0.07, 'sine', 0.025);
+        const minStab = currentSim.triplePlatform && currentSim.platforms && currentSim.platforms.length === 3
+          ? Math.min(...currentSim.platforms.filter((p) => !p.clamped).map((p) => p.stabilityPct))
+          : getStability(currentSim);
+        const unstableTimer = currentSim.unstableTimer || 0;
+
+        if (minStab < 38 || unstableTimer > 0.6) {
+          const urgency = Math.min(1, Math.max((38 - minStab) / 28, unstableTimer / 4.5));
+          const warnInterval = 0.78 - urgency * 0.44;
+          if (timeSec - lastWarnAt > warnInterval) {
+            lastWarnAt = timeSec;
+            playTone(660 + urgency * 280, 0.08, urgency > 0.65 ? 'sawtooth' : 'sine', 0.024 + urgency * 0.014);
+          }
         } else if (currentSim.gyroCharge <= 0.20 && timeSec - lastWarnAt > 1.25) {
           lastWarnAt = timeSec;
           playTone(390, 0.06, 'triangle', 0.022);
@@ -1926,6 +1938,16 @@
           ctx.textBaseline = 'middle';
           ctx.fillStyle = slot.clamped ? '#94a3b8' : '#f8fafc';
           ctx.fillText(slot.clamped ? `${slot.keyHint}:${slot.id} LOCK` : `${slot.keyHint}:${slot.id} ${stab}%`, cable.x, badgeY - 1.2);
+
+          if (!slot.clamped && currentSim.state === GAME_STATES.PLAYING && ((slot.unstableTimer || 0) > 0.35 || stab < 38)) {
+            const rem = Math.max(0, 4.5 - (slot.unstableTimer || 0));
+            const pulse = noMotion || Math.sin(time * 12) > -0.15;
+            if (pulse) {
+              ctx.font = '700 7.5px "DM Mono", monospace';
+              ctx.fillStyle = rem < 1.8 || stab <= 15 ? '#fca5a5' : '#fde68a';
+              ctx.fillText(`⚠ ${rem.toFixed(1)}s`, cable.x, badgeY - 14);
+            }
+          }
           ctx.restore();
         });
         return;
@@ -1992,6 +2014,24 @@
         time,
         noMotion
       });
+
+      if (currentSim.state === GAME_STATES.PLAYING && ((currentSim.unstableTimer || 0) > 0.35 || stability < 38)) {
+        const rem = Math.max(0, 4.5 - (currentSim.unstableTimer || 0));
+        const flash = noMotion || Math.sin(time * 12) > -0.15;
+        if (flash) {
+          ctx.save();
+          ctx.strokeStyle = rem < 1.8 || stability <= 15 ? 'rgba(248, 113, 113, 0.92)' : 'rgba(251, 191, 36, 0.85)';
+          ctx.lineWidth = 2.1;
+          ctx.beginPath();
+          ctx.arc(cable.x, cable.y + 20, 34 * scale, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.font = '700 8px "DM Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = rem < 1.8 || stability <= 15 ? '#fecaca' : '#fde68a';
+          ctx.fillText(`⚠ UNSTABLE ${rem.toFixed(1)}s`, cable.x, cable.y - 24);
+          ctx.restore();
+        }
+      }
 
       if (currentSim.state === GAME_STATES.PLAYING && currentSim.gyroCharge <= 0.28) {
         const criticalEnergy = currentSim.gyroCharge <= 0.15;

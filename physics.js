@@ -42,6 +42,10 @@
     ARM_LENGTH: 4.8,             // effective suspension pendulum arm (m)
     GRAVITY_SCALE: 0.56,         // rotational gravity torque scaling
     MAX_TILT: 0.80,              // capsize threshold (radians, ~45.8 deg)
+    CRITICAL_STABILITY: 10,      // critical stability % threshold
+    CRITICAL_STABILITY_HOLD: 0.35, // continuous grace period below critical stability (avoids unfair spike losses)
+    UNSTABLE_THRESHOLD: 38,      // stability % below which instability timer accumulates
+    MAX_UNSTABLE_DURATION: 4.5,  // max continuous unstable seconds before failure
     SAFE_DOCK_MIN_STABILITY: 25, // minimum stability (%) required to dock safely at station
     MAX_ANGULAR_VELOCITY: 2.5,   // safety cap preventing erratic spin spikes (rad/s)
 
@@ -173,6 +177,8 @@
         maxTilt: 0,
         smoothedSteer: 0,
         stabilityPct: 100,
+        unstableTimer: 0,
+        criticalTimer: 0,
         cableSway: 0,
         cableSwayVelocity: 0,
         swayTorque: 0,
@@ -294,8 +300,12 @@
       score: 0,
       scoreExact: 0,
       stabilityPct: 100,
+      unstableTimer: 0,
+      criticalTimer: 0,
+      unstablePlatformId: '',
       stabilitySum: 0,
       sampleCount: 0,
+      loseCategory: '',
       loseReason: null
     };
   }
@@ -639,6 +649,18 @@
     unit.maxTilt = Math.max(unit.maxTilt, Math.abs(unit.angle));
     unit.stabilityPct = getStability(unit);
 
+    // Fair critical-threshold & sustained-instability timers (with recovery cooldown)
+    if (unit.stabilityPct <= C.CRITICAL_STABILITY) {
+      unit.criticalTimer = (unit.criticalTimer || 0) + dt;
+    } else {
+      unit.criticalTimer = Math.max(0, (unit.criticalTimer || 0) - dt * 2.5);
+    }
+    if (unit.stabilityPct < C.UNSTABLE_THRESHOLD) {
+      unit.unstableTimer = (unit.unstableTimer || 0) + dt;
+    } else if (unit.stabilityPct >= C.UNSTABLE_THRESHOLD + 4) {
+      unit.unstableTimer = Math.max(0, (unit.unstableTimer || 0) - dt * 1.6);
+    }
+
     // Update reusable platform sprite kinematics
     if (unit.platform) {
       unit.platform.sheaveSpin += sim.cableSpeed * dt * 62;
@@ -792,6 +814,8 @@
           slot.cableSway *= Math.max(0, 1 - dt * 8);
           slot.cableSwayVelocity = 0;
           slot.stabilityPct = 100;
+          slot.unstableTimer = 0;
+          slot.criticalTimer = 0;
           slot.activeJolt = null;
           slot.upcomingJolt = null;
           if (slot.platform) slot.platform.sheaveSpin += sim.cableSpeed * dt * 62;
@@ -830,6 +854,20 @@
       sim.upcomingJolt = activeSlot.upcomingJolt;
       sim.maxTilt = Math.max(sim.platforms[0].maxTilt, sim.platforms[1].maxTilt, sim.platforms[2].maxTilt);
       sim.stabilityPct = activeSlot.stabilityPct;
+
+      let worstTimerUnit = sim.platforms[0];
+      for (let i = 1; i < sim.platforms.length; i++) {
+        if ((sim.platforms[i].unstableTimer || 0) > (worstTimerUnit.unstableTimer || 0)) {
+          worstTimerUnit = sim.platforms[i];
+        }
+      }
+      sim.unstableTimer = worstTimerUnit.unstableTimer || 0;
+      sim.criticalTimer = Math.max(
+        sim.platforms[0].criticalTimer || 0,
+        sim.platforms[1].criticalTimer || 0,
+        sim.platforms[2].criticalTimer || 0
+      );
+      sim.unstablePlatformId = sim.unstableTimer > 0.2 ? worstTimerUnit.id : '';
 
       // Synchronization telemetry across all three platforms
       const a0 = sim.platforms[0].angle;
@@ -892,36 +930,12 @@
         ];
       }
 
-      // Win & Lose checks across ALL three platforms + timer + gravity-shift objectives
-      const capsized = sim.platforms.find((slot) => Math.abs(slot.angle) >= C.MAX_TILT);
-      if (capsized) {
-        capsized.stabilityPct = 0;
-        if (capsized === activeSlot) sim.stabilityPct = 0;
-        sim.loseReason = capsized.activeJolt
-          ? `Platform ${capsized.id} capsized after ${capsized.activeJolt.label.toLowerCase()}.`
-          : `Platform ${capsized.id} tilt exceeded safe cable-sheave limit.`;
-        transitionState(sim, GAME_STATES.LOST);
-      } else if (sim.level.timeLimit && sim.timeRemaining <= 0 && sim.progress < 1) {
-        sim.loseReason = `Mountain route timer (${sim.level.timeLimit}s) expired before summit docking.`;
-        transitionState(sim, GAME_STATES.LOST);
-      } else if (sim.progress >= 1) {
-        if (lowest.stabilityPct < C.SAFE_DOCK_MIN_STABILITY) {
-          sim.loseReason = `Platform ${lowest.id} arrival stability (${lowest.stabilityPct}%) was below safe range (${C.SAFE_DOCK_MIN_STABILITY}%).`;
-          transitionState(sim, GAME_STATES.LOST);
-        } else if (sim.syncPct < 30) {
-          sim.loseReason = `Junction synchronization lost at docking (${sim.syncPct}% sync, ${sim.syncSpreadDeg.toFixed(1)}° spread).`;
-          transitionState(sim, GAME_STATES.LOST);
-        } else if ((sim.level.minGravityShifts || 0) > 0 && sim.gravityShiftCount < sim.level.minGravityShifts) {
-          sim.loseReason = `Complete at least ${sim.level.minGravityShifts} gravity-shift adaptations (${sim.gravityShiftCount}/${sim.level.minGravityShifts}).`;
-          transitionState(sim, GAME_STATES.LOST);
-        } else {
-          transitionState(sim, GAME_STATES.WON);
-        }
-      }
+      // Win & Lose checks across ALL required platforms + critical/sustained instability + objectives
+      if (evaluateOutcome(sim, sim.platforms, activeSlot)) return;
       return;
     }
 
-    // Single-platform simulation path (Levels 1, 2, 3, 5)
+    // Single-platform simulation path (Levels 1, 2, 3)
     integratePlatformUnit(sim, sim, windCtx, rawSteer, sim.gyroActive, dt, 0);
 
     // 9. Stability percentage, strong-wind mastery rewards & scoring
@@ -940,21 +954,81 @@
     sim.scoreExact += dt * 100 * stabilityMult * gustBonus + (sim.windMasteryActive ? dt * 110 : 0);
     sim.score = Math.round(sim.scoreExact);
 
-    // 10. Win & Lose conditions (must stay in safe range & dock safely at station)
-    if (Math.abs(sim.angle) >= C.MAX_TILT) {
-      sim.stabilityPct = 0;
-      sim.loseReason = sim.activeJolt
-        ? `Platform capsized after ${sim.activeJolt.label.toLowerCase()}.`
-        : 'Platform tilt exceeded safe cable-sheave limit.';
-      transitionState(sim, GAME_STATES.LOST);
-    } else if (sim.progress >= 1) {
-      if (sim.stabilityPct < C.SAFE_DOCK_MIN_STABILITY) {
-        sim.loseReason = `Arrival stability (${sim.stabilityPct}%) was below safe docking range (${C.SAFE_DOCK_MIN_STABILITY}%).`;
+    // 10. Win & Lose conditions (max tilt, critical stability, sustained instability, arrival objective)
+    evaluateOutcome(sim, [sim], sim);
+  }
+
+  function evaluateOutcome(sim, units, activeUnit) {
+    const C = PHYSICS_CONSTANTS;
+    const isMulti = units.length > 1;
+
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i];
+      if (u.clamped) continue;
+      const prefix = isMulti && u.id ? `Platform ${u.id} ` : 'Platform ';
+
+      if (Math.abs(u.angle) >= C.MAX_TILT) {
+        u.stabilityPct = 0;
+        if (u === activeUnit) sim.stabilityPct = 0;
+        sim.loseCategory = 'MAX TILT EXCEEDED';
+        sim.loseReason = u.activeJolt
+          ? `${prefix}exceeded maximum safe tilt (${((C.MAX_TILT * 180) / Math.PI).toFixed(0)}°) after ${u.activeJolt.label.toLowerCase()}.`
+          : `${prefix}exceeded the maximum safe tilt angle.`;
         transitionState(sim, GAME_STATES.LOST);
-      } else {
-        transitionState(sim, GAME_STATES.WON);
+        return true;
+      }
+
+      if ((u.criticalTimer || 0) >= C.CRITICAL_STABILITY_HOLD) {
+        sim.loseCategory = 'CRITICAL STABILITY';
+        sim.loseReason = `${prefix}reached critical stability (≤ ${C.CRITICAL_STABILITY}%) without recovery.`;
+        transitionState(sim, GAME_STATES.LOST);
+        return true;
+      }
+
+      if ((u.unstableTimer || 0) >= C.MAX_UNSTABLE_DURATION) {
+        sim.loseCategory = 'UNSTABLE TOO LONG';
+        sim.loseReason = `${prefix}remained unstable (< ${C.UNSTABLE_THRESHOLD}% stability) for ${C.MAX_UNSTABLE_DURATION.toFixed(1)}s.`;
+        transitionState(sim, GAME_STATES.LOST);
+        return true;
       }
     }
+
+    if (sim.level.timeLimit && sim.timeRemaining <= 0 && sim.progress < 1) {
+      sim.loseCategory = 'TIME EXPIRED';
+      sim.loseReason = `Route timer (${sim.level.timeLimit}s) expired before reaching the summit station.`;
+      transitionState(sim, GAME_STATES.LOST);
+      return true;
+    }
+
+    if (sim.progress >= 1) {
+      let lowest = units[0];
+      for (let i = 1; i < units.length; i++) {
+        if (!units[i].clamped && units[i].stabilityPct < lowest.stabilityPct) lowest = units[i];
+      }
+      if (lowest.stabilityPct < C.SAFE_DOCK_MIN_STABILITY) {
+        const prefix = isMulti && lowest.id ? `Platform ${lowest.id}` : 'Platform';
+        sim.loseCategory = 'OBJECTIVE FAILED';
+        sim.loseReason = `${prefix} failed stabilization objective at arrival (${lowest.stabilityPct}% < ${C.SAFE_DOCK_MIN_STABILITY}% required).`;
+        transitionState(sim, GAME_STATES.LOST);
+        return true;
+      }
+      if (isMulti && sim.syncPct < 30) {
+        sim.loseCategory = 'OBJECTIVE FAILED';
+        sim.loseReason = `Junction synchronization objective failed at docking (${sim.syncPct}% sync, ${sim.syncSpreadDeg.toFixed(1)}° spread).`;
+        transitionState(sim, GAME_STATES.LOST);
+        return true;
+      }
+      if ((sim.level.minGravityShifts || 0) > 0 && sim.gravityShiftCount < sim.level.minGravityShifts) {
+        sim.loseCategory = 'OBJECTIVE FAILED';
+        sim.loseReason = `Gravity-shift stabilization objective incomplete (${sim.gravityShiftCount}/${sim.level.minGravityShifts} shifts).`;
+        transitionState(sim, GAME_STATES.LOST);
+        return true;
+      }
+      transitionState(sim, GAME_STATES.WON);
+      return true;
+    }
+
+    return false;
   }
 
   function clamp(value, min, max) {

@@ -81,7 +81,7 @@
       <!-- ACTIVE SIMULATION DECK                                              -->
       <!-- =================================================================== -->
       <section class="game-layout" id="game-deck" aria-label="GyroCable tramway simulation" hidden>
-        <div class="game-stage">
+        <div class="game-stage" id="game-stage">
           <canvas id="game-canvas" aria-label="Side-view mountain aerial tramway crossing a swaying cable. Use Left and Right arrows or A and D to steer the cable-sheave gyroscope, and Space to spin up gyro damping."></canvas>
 
           <div class="stage-topline">
@@ -110,9 +110,10 @@
                 <div class="progress-track"><div id="progress-fill"></div></div>
               </div>
 
-              <div class="hud-card stability-hud-card">
+              <div class="hud-card stability-hud-card" id="hud-stability-card">
                 <div class="hud-label"><span>STABILITY</span><strong id="hud-stability-value">100%</strong></div>
                 <div class="hud-mini-track"><i id="hud-stability-fill"></i></div>
+                <span class="hud-unstable-warn" id="hud-unstable-warn" hidden>UNSTABLE 4.5s</span>
               </div>
 
               <div class="hud-card gyro-hud-card" id="hud-gyro-card">
@@ -212,6 +213,7 @@
               <span class="eyebrow" id="overlay-eyebrow">AERIAL TRAMWAY SIMULATION</span>
               <h1 id="overlay-title">Stabilize the<br><span>tramway.</span></h1>
               <p id="overlay-copy">Counter crosswinds, cable sway, and external jolts using the cable-sheave gyroscope to reach the summit.</p>
+              <div class="failure-reason-badge" id="failure-reason-badge" hidden>STABILITY FAILURE</div>
 
               <div class="overlay-stats" id="overlay-stats" hidden>
                 <div class="stars-header">
@@ -234,6 +236,9 @@
                 </button>
                 <button class="primary-button" id="start-button" type="button">
                   <span>Launch tramway</span><span aria-hidden="true">→</span>
+                </button>
+                <button class="secondary-action-button" id="level-select-button" type="button" hidden>
+                  <span>Level Selection</span>
                 </button>
               </div>
 

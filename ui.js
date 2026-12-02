@@ -60,6 +60,7 @@
     const overlay = byId('game-overlay');
     const startButton = byId('start-button');
     const nextLevelButton = byId('next-level-button');
+    const levelSelectButton = byId('level-select-button');
     const pauseButton = byId('pause-button');
     const restartButton = byId('restart-button');
     const levelSelect = byId('level-select');
@@ -320,6 +321,7 @@
     // Deck Controls
     startButton.addEventListener('click', onStart);
     nextLevelButton.addEventListener('click', onNextLevel);
+    if (levelSelectButton) levelSelectButton.addEventListener('click', () => openModal('levels'));
     pauseButton.addEventListener('click', onPause);
     restartButton.addEventListener('click', onRestart);
     levelSelect.addEventListener('change', () => onLevelChange(levelSelect.value));
@@ -394,14 +396,34 @@
         return { record: next, newlyUnlocked };
       },
 
-      setOverlay({ visible, eyebrow, title, copy, button, stats = null, showNextLevel = false, unlockText = '' }) {
+      setOverlay({
+        visible,
+        eyebrow,
+        title,
+        copy,
+        button,
+        stats = null,
+        showNextLevel = false,
+        showLevelSelect = false,
+        isFailure = false,
+        failureTag = '',
+        unlockText = ''
+      }) {
         overlay.classList.toggle('is-hidden', !visible);
+        overlay.classList.toggle('is-failure', Boolean(isFailure));
         byId('overlay-eyebrow').textContent = eyebrow;
         byId('overlay-title').innerHTML = title;
         byId('overlay-copy').textContent = copy;
         startButton.querySelector('span:first-child').textContent = button;
         startButton.className = showNextLevel ? 'secondary-action-button' : 'primary-button';
         nextLevelButton.hidden = !showNextLevel;
+        if (levelSelectButton) levelSelectButton.hidden = !showLevelSelect;
+
+        const failureBadge = byId('failure-reason-badge');
+        if (failureBadge) {
+          failureBadge.hidden = !isFailure || !failureTag;
+          if (failureTag) failureBadge.textContent = failureTag;
+        }
 
         const unlockBanner = byId('unlock-banner');
         if (unlockBanner) {
@@ -477,6 +499,36 @@
         byId('hud-stability-value').style.color = stabilityColor;
         byId('hud-stability-fill').style.width = `${stability}%`;
         byId('hud-stability-fill').style.background = stabilityColor;
+
+        const minReqStability = sim.triplePlatform && sim.platforms && sim.platforms.length === 3
+          ? Math.min(...sim.platforms.filter((p) => !p.clamped).map((p) => p.stabilityPct))
+          : stability;
+        const unstableTimer = sim.unstableTimer || 0;
+        const maxUnstable = PHYSICS_CONSTANTS.MAX_UNSTABLE_DURATION || 4.5;
+        const unstableRemain = Math.max(0, maxUnstable - unstableTimer);
+        const isCriticalStab = minReqStability <= (PHYSICS_CONSTANTS.CRITICAL_STABILITY || 10) + 8 || unstableRemain <= 1.6;
+        const isUnstableWarn = minReqStability < (PHYSICS_CONSTANTS.UNSTABLE_THRESHOLD || 38) || unstableTimer > 0.35;
+
+        const gameStage = byId('game-stage');
+        if (gameStage) {
+          gameStage.classList.toggle('is-danger', sim.state === GAME_STATES.PLAYING && (isUnstableWarn || isCriticalStab));
+        }
+        const stabCard = byId('hud-stability-card');
+        const unstableWarnEl = byId('hud-unstable-warn');
+        if (stabCard) {
+          stabCard.classList.toggle('is-unstable-warn', sim.state === GAME_STATES.PLAYING && isUnstableWarn && !isCriticalStab);
+          stabCard.classList.toggle('is-critical', sim.state === GAME_STATES.PLAYING && isCriticalStab);
+        }
+        if (unstableWarnEl) {
+          const showWarn = sim.state === GAME_STATES.PLAYING && isUnstableWarn;
+          unstableWarnEl.hidden = !showWarn;
+          if (showWarn) {
+            const pTag = sim.unstablePlatformId ? ` ${sim.unstablePlatformId}` : '';
+            unstableWarnEl.textContent = isCriticalStab && unstableRemain > 1.6
+              ? `CRITICAL${pTag} ${minReqStability}%`
+              : `UNSTABLE${pTag} ${unstableRemain.toFixed(1)}s`;
+          }
+        }
 
         byId('hud-gyro-value').textContent = `${gyroPct}%`;
         byId('hud-gyro-value').style.color = gyroColor;
@@ -718,7 +770,7 @@
         } else if (sim.state === GAME_STATES.WON) {
           objectiveText = `Summit reached! Avg stability ${getAverageStability(sim)}%`;
         } else if (sim.state === GAME_STATES.LOST) {
-          objectiveText = 'Platform capsized — stabilize & retry route';
+          objectiveText = sim.loseCategory ? `${sim.loseCategory} — Retry or choose level` : 'Stabilization failed — retry route';
         } else if (sim.state === GAME_STATES.PAUSED) {
           objectiveText = 'Simulation paused — press P to resume';
         } else if (sim.gravityShiftBannerTimer > 0) {
@@ -861,7 +913,15 @@
         }
 
         const gustAlert = byId('gust-alert');
-        if (sim.state === GAME_STATES.PLAYING && sim.upcomingStormStage && sim.upcomingStormStage.stage > 1) {
+        if (sim.state === GAME_STATES.PLAYING && isCriticalStab) {
+          gustAlert.hidden = false;
+          gustAlert.classList.add('is-jolt');
+          gustAlert.classList.remove('is-active', 'is-gravity', 'is-warning');
+          const pTag = sim.unstablePlatformId ? ` PLATFORM ${sim.unstablePlatformId}` : '';
+          byId('gust-alert-text').textContent = unstableTimer > 0.4
+            ? `⚠ DANGER${pTag}: STABILIZE IN ${unstableRemain.toFixed(1)}s!`
+            : `⚠ CRITICAL STABILITY${pTag} (${minReqStability}%) — COUNTER-STEER!`;
+        } else if (sim.state === GAME_STATES.PLAYING && sim.upcomingStormStage && sim.upcomingStormStage.stage > 1) {
           gustAlert.hidden = false;
           gustAlert.classList.add('is-warning');
           gustAlert.classList.remove('is-active', 'is-jolt', 'is-gravity');
