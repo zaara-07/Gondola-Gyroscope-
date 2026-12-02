@@ -42,6 +42,7 @@
     ARM_LENGTH: 4.8,             // effective suspension pendulum arm (m)
     GRAVITY_SCALE: 0.56,         // rotational gravity torque scaling
     MAX_TILT: 0.80,              // capsize threshold (radians, ~45.8 deg)
+    SAFE_DOCK_MIN_STABILITY: 25, // minimum stability (%) required to dock safely at station
     MAX_ANGULAR_VELOCITY: 2.5,   // safety cap preventing erratic spin spikes (rad/s)
 
     // Damping & bearing friction
@@ -395,7 +396,7 @@
     sim.scoreExact += dt * 100 * stabilityMult * gustBonus;
     sim.score = Math.round(sim.scoreExact);
 
-    // 10. Win & Lose conditions
+    // 10. Win & Lose conditions (must stay in safe range & dock safely at station)
     if (Math.abs(sim.angle) >= C.MAX_TILT) {
       sim.stabilityPct = 0;
       sim.loseReason = sim.activeJolt
@@ -403,7 +404,12 @@
         : 'Platform tilt exceeded safe cable-sheave limit.';
       transitionState(sim, GAME_STATES.LOST);
     } else if (sim.progress >= 1) {
-      transitionState(sim, GAME_STATES.WON);
+      if (sim.stabilityPct < C.SAFE_DOCK_MIN_STABILITY) {
+        sim.loseReason = `Arrival stability (${sim.stabilityPct}%) was below safe docking range (${C.SAFE_DOCK_MIN_STABILITY}%).`;
+        transitionState(sim, GAME_STATES.LOST);
+      } else {
+        transitionState(sim, GAME_STATES.WON);
+      }
     }
   }
 
