@@ -61,6 +61,7 @@
   userSettings = ui.getSettings();
 
   const controls = createControls({
+    isGameplayActive: () => sim.state === GAME_STATES.PLAYING,
     onEscape: () => ui.closeModal(),
     onPause: togglePause,
     onRestart: restartRun,
@@ -95,7 +96,8 @@
     clearOverlayTimer();
     const requested = getLevel(levelId);
     const target = ui.isLevelUnlocked(requested.id) ? requested : getLevel('beginner-balance');
-    sim = createSimulation(target, GAME_STATES.READY);
+    const seq = controls.getInput().actionSeq || 0;
+    sim = createSimulation(target, GAME_STATES.READY, seq);
     transitionState(sim, GAME_STATES.PLAYING);
     endStateHandled = false;
     renderer.resetParticles();
@@ -136,7 +138,8 @@
     const requested = getLevel(id);
     const target = ui.isLevelUnlocked(requested.id) ? requested : getLevel('beginner-balance');
     const wasHome = sim.state === GAME_STATES.HOME;
-    sim = createSimulation(target, wasHome ? GAME_STATES.HOME : GAME_STATES.READY);
+    const seq = controls.getInput().actionSeq || 0;
+    sim = createSimulation(target, wasHome ? GAME_STATES.HOME : GAME_STATES.READY, seq);
     endStateHandled = false;
     renderer.resetParticles();
     ui.setPaused(false);
@@ -267,10 +270,13 @@
     if (sim.state === GAME_STATES.PLAYING) {
       const prevTowers = sim.crossedTowers.size;
       const prevJolts = sim.triggeredJolts.size;
+      const prevGravityShifts = sim.gravityShiftCount || 0;
 
       stepSimulation(sim, input, dt);
 
-      if (sim.triggeredJolts.size > prevJolts) {
+      if ((sim.gravityShiftCount || 0) > prevGravityShifts) {
+        sound.playGravityShift();
+      } else if (sim.triggeredJolts.size > prevJolts) {
         sound.playJolt();
       } else if (sim.crossedTowers.size > prevTowers) {
         sound.playPylonClick();
@@ -332,6 +338,8 @@
     suspensionLoad = 1,
     showWarningBeacon = false,
     showGravityLine = false,
+    gravityAngle = 0,
+    gravityShiftFlash = false,
     joltProgress = null,
     time = 0,
     noMotion = false
@@ -346,23 +354,25 @@
 
     ctx.save();
 
-    // 0. Optional downward gravity plumb-line reference (g ↓)
+    // 0. Live Gravity-Direction Vector Arrow (rotates 90 deg CW on gravity shifts)
     if (showGravityLine) {
+      const vecLen = armLength + deckH * 0.96;
       ctx.save();
-      ctx.strokeStyle = 'rgba(147, 197, 253, 0.48)';
-      ctx.lineWidth = 1.2;
+      ctx.translate(pivotX, pivotY);
+      ctx.rotate(gravityAngle);
+      ctx.strokeStyle = gravityShiftFlash ? 'rgba(125, 211, 252, 0.92)' : 'rgba(147, 197, 253, 0.54)';
+      ctx.lineWidth = gravityShiftFlash ? 2 : 1.3;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
-      ctx.moveTo(pivotX, pivotY + 6 * scale);
-      ctx.lineTo(pivotX, pivotY + armLength + deckH * 0.96);
+      ctx.moveTo(0, 6 * scale);
+      ctx.lineTo(0, vecLen);
       ctx.stroke();
       ctx.setLineDash([]);
-      const arrowY = pivotY + armLength + deckH * 0.96;
-      ctx.fillStyle = 'rgba(147, 197, 253, 0.85)';
+      ctx.fillStyle = gravityShiftFlash ? '#e0f2fe' : 'rgba(147, 197, 253, 0.88)';
       ctx.beginPath();
-      ctx.moveTo(pivotX, arrowY + 4);
-      ctx.lineTo(pivotX - 3.5, arrowY - 2);
-      ctx.lineTo(pivotX + 3.5, arrowY - 2);
+      ctx.moveTo(0, vecLen + 5);
+      ctx.lineTo(-4, vecLen - 2);
+      ctx.lineTo(4, vecLen - 2);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
@@ -707,6 +717,10 @@
       playJolt() {
         playTone(135, 0.14, 'sawtooth', 0.048, 0);
         playTone(88, 0.18, 'triangle', 0.05, 0.02);
+      },
+      playGravityShift() {
+        playTone(310, 0.12, 'sine', 0.045, 0);
+        playTone(465, 0.16, 'triangle', 0.04, 0.06);
       },
       playVictory() {
         playTone(523.25, 0.16, 'sine', 0.045, 0);
@@ -1328,13 +1342,19 @@
           ctx.restore();
         });
 
-        // Aviation warning beacon on pylon top
+        // Aviation warning beacon & multi-node badge on pylon top
         const beaconOn = noMotion || Math.sin(time * 4 + idx * 2) > 0.2;
         if (beaconOn) {
           ctx.fillStyle = '#fbbf24';
           ctx.beginPath();
           ctx.arc(top.x, top.y - 4, 2, 0, Math.PI * 2);
           ctx.fill();
+        }
+        if ((level.towers || []).length >= 4) {
+          ctx.font = '600 8px "DM Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = currentSim.crossedTowers.has(idx) ? '#7dd3fc' : 'rgba(203, 224, 247, 0.65)';
+          ctx.fillText(`N${idx + 1}`, top.x, top.y + 22);
         }
       });
 
@@ -1642,6 +1662,8 @@
         suspensionLoad: platform ? platform.suspensionLoad : 1,
         showWarningBeacon: currentSim.state === GAME_STATES.PLAYING,
         showGravityLine: settings.gravityGuide,
+        gravityAngle: currentSim.gravityVisualAngle || 0,
+        gravityShiftFlash: currentSim.gravityShiftBannerTimer > 0,
         joltProgress: currentSim.activeJolt ? Math.max(0, 1 - currentSim.activeJolt.timer / 1.35) : null,
         time,
         noMotion

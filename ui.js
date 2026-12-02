@@ -484,6 +484,40 @@
         byId('hud-sway-value').textContent = `${swayCm}cm`;
         byId('hud-sway-dot').style.left = `${50 + swaySigned * 42}%`;
 
+        // Visual Gravity-Direction Indicator & 5-action shift pips
+        const gravCard = byId('hud-gravity-card');
+        const gravArrow = byId('hud-gravity-arrow');
+        const gravVal = byId('hud-gravity-value');
+        const actionPipsEl = byId('hud-action-pips');
+        const shiftInterval = sim.level.gravityShiftActions || 0;
+        const gravDeg = sim.gravityDegrees || 0;
+        const gravLabel = sim.gravityLabel || 'DOWN';
+
+        if (gravArrow && gravVal && gravCard) {
+          gravArrow.style.transform = `rotate(${(sim.gravityShiftCount || 0) * 90}deg)`;
+          gravVal.textContent = `${gravDeg}°`;
+          gravCard.classList.toggle('is-shifted', sim.gravityShiftBannerTimer > 0);
+        }
+        if (actionPipsEl) {
+          actionPipsEl.hidden = shiftInterval === 0;
+          if (shiftInterval > 0) {
+            const filled = sim.playerActions % shiftInterval;
+            const pips = actionPipsEl.children;
+            for (let i = 0; i < pips.length; i++) {
+              pips[i].classList.toggle('is-filled', i < filled);
+            }
+          }
+        }
+
+        const gravSymbols = { DOWN: '↓', LEFT: '←', UP: '↑', RIGHT: '→' };
+        const gravSymbol = gravSymbols[gravLabel] || '↓';
+        const gravTag = byId('gravity-tag');
+        if (gravTag) {
+          gravTag.textContent = shiftInterval > 0
+            ? `g ${gravSymbol} ${gravLabel} (${gravDeg}°) • ${sim.actionsUntilShift}/${shiftInterval}`
+            : `g 9.81 m/s² ${gravSymbol}`;
+        }
+
         byId('score-value').textContent = String(sim.score);
         byId('timer-value').textContent = formatTime(sim.elapsed);
 
@@ -497,16 +531,22 @@
           objectiveText = 'Platform capsized — stabilize & retry route';
         } else if (sim.state === GAME_STATES.PAUSED) {
           objectiveText = 'Simulation paused — press P to resume';
+        } else if (sim.gravityShiftBannerTimer > 0) {
+          objectiveText = `Gravity shifted 90° CW (${gravLabel}) — adapt gyro!`;
         } else if (sim.activeJolt) {
           objectiveText = `Absorb ${sim.activeJolt.label.toLowerCase()} & center tilt`;
         } else if (gustActive) {
           objectiveText = `Counter ${sim.gustForce < 0 ? 'left' : 'right'} crosswind gust`;
+        } else if (shiftInterval > 0 && sim.actionsUntilShift <= 2) {
+          objectiveText = `${gravLabel} gravity (${gravDeg}°) • Shift in ${sim.actionsUntilShift} action${sim.actionsUntilShift === 1 ? '' : 's'}`;
         } else if (sim.upcomingJolt) {
           objectiveText = `Brace for ${sim.upcomingJolt.label.toLowerCase()} (Space)`;
         } else if (sim.progress > 0.85) {
           objectiveText = 'Final approach — hold level for Summit Docking';
         } else if (stability < 45) {
-          objectiveText = 'Recover platform balance toward vertical gravity ↓';
+          objectiveText = 'Recover platform balance toward stable center';
+        } else if (shiftInterval > 0) {
+          objectiveText = `Adapt to ${gravLabel} (${gravDeg}°) gravity • ${sim.actionsUntilShift} acts to shift`;
         }
         byId('hud-objective').textContent = objectiveText;
 
@@ -583,23 +623,28 @@
         }
 
         const gustAlert = byId('gust-alert');
-        if (sim.state === GAME_STATES.PLAYING && sim.activeJolt) {
+        if (sim.state === GAME_STATES.PLAYING && sim.gravityShiftBannerTimer > 0) {
+          gustAlert.hidden = false;
+          gustAlert.classList.add('is-gravity');
+          gustAlert.classList.remove('is-active', 'is-jolt');
+          byId('gust-alert-text').textContent = `GRAVITY SHIFT 90° CW → ${gravLabel} (${gravDeg}°)`;
+        } else if (sim.state === GAME_STATES.PLAYING && sim.activeJolt) {
           gustAlert.hidden = false;
           gustAlert.classList.add('is-jolt');
-          gustAlert.classList.remove('is-active');
+          gustAlert.classList.remove('is-active', 'is-gravity');
           byId('gust-alert-text').textContent = `JOLT: ${sim.activeJolt.label}`;
         } else if (sim.state === GAME_STATES.PLAYING && gustActive) {
           gustAlert.hidden = false;
-          gustAlert.classList.remove('is-jolt');
+          gustAlert.classList.remove('is-jolt', 'is-gravity');
           gustAlert.classList.add('is-active');
           byId('gust-alert-text').textContent = `CROSSWIND GUST ${sim.gustForce < 0 ? '←' : '→'}`;
         } else if (sim.state === GAME_STATES.PLAYING && sim.upcomingJolt) {
           gustAlert.hidden = false;
-          gustAlert.classList.remove('is-active', 'is-jolt');
+          gustAlert.classList.remove('is-active', 'is-jolt', 'is-gravity');
           byId('gust-alert-text').textContent = `JOLT AHEAD: ${sim.upcomingJolt.label}`;
         } else if (sim.state === GAME_STATES.PLAYING && sim.upcomingGust) {
           gustAlert.hidden = false;
-          gustAlert.classList.remove('is-active', 'is-jolt');
+          gustAlert.classList.remove('is-active', 'is-jolt', 'is-gravity');
           const dir = sim.upcomingGust.direction < 0 ? '← LEFT' : 'RIGHT →';
           byId('gust-alert-text').textContent = `GUST AHEAD (${dir})`;
         } else {

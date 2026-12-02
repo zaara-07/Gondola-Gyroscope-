@@ -100,18 +100,28 @@
     };
   }
 
+  const GRAVITY_DIRECTIONS = Object.freeze([
+    { step: 0, label: 'DOWN', degrees: 0, x: 0, y: 1 },
+    { step: 1, label: 'LEFT', degrees: 90, x: -1, y: 0 },
+    { step: 2, label: 'UP', degrees: 180, x: 0, y: -1 },
+    { step: 3, label: 'RIGHT', degrees: 270, x: 1, y: 0 }
+  ]);
+
   /**
    * Creates a fresh simulation state object for the selected mountain route.
    * @param {object} level
    * @param {string} [initialState]
+   * @param {number} [initialActionSeq]
    */
-  function createSimulation(level, initialState = GAME_STATES.HOME) {
+  function createSimulation(level, initialState = GAME_STATES.HOME, initialActionSeq = 0) {
+    const shiftInterval = (level && level.gravityShiftActions) || 0;
     return {
       state: initialState,
       level,
       platform: createPlatformEntity(level),
       progress: 0,
       cableSpeed: 1 / level.duration,
+      repositionFactor: 1,
       elapsed: 0,
 
       // Platform rotation & tilt kinematics
@@ -121,9 +131,18 @@
       maxTilt: 0,
       smoothedSteer: 0,
 
-      // Gravity vector (downward) & torque telemetry
+      // Gravity direction state (rotates 90 deg CW every 5th valid player action on advanced level)
+      gravityStep: 0,
+      gravityShiftCount: 0,
+      gravityVisualAngle: 0,
       gravityDirection: { x: 0, y: 1 },
+      gravityLabel: 'DOWN',
+      gravityDegrees: 0,
       gravityTorque: 0,
+      gravityShiftBannerTimer: 0,
+      playerActions: 0,
+      actionsUntilShift: shiftInterval,
+      lastActionSeq: initialActionSeq,
 
       // Cable-sheave gyroscope stabilization
       gyroCharge: 1,
@@ -195,6 +214,39 @@
     const rawSteer = clamp(typeof input === 'number' ? input : (input && input.steer) || 0, -1, 1);
     const wantGyro = typeof input === 'object' && Boolean(input && input.gyro);
 
+    // Count discrete valid player actions (NOT animation frames) for 90 deg CW gravity shifts
+    const shiftInterval = sim.level.gravityShiftActions || 0;
+    if (typeof input === 'object' && typeof input.actionSeq === 'number') {
+      if (input.actionSeq > sim.lastActionSeq) {
+        const deltaActions = input.actionSeq - sim.lastActionSeq;
+        sim.lastActionSeq = input.actionSeq;
+        for (let a = 0; a < deltaActions; a++) {
+          sim.playerActions += 1;
+          if (shiftInterval > 0 && sim.playerActions % shiftInterval === 0) {
+            sim.gravityShiftCount += 1;
+            sim.gravityStep = sim.gravityShiftCount % 4;
+            const nextDir = GRAVITY_DIRECTIONS[sim.gravityStep];
+            sim.gravityDirection = { x: nextDir.x, y: nextDir.y };
+            sim.gravityLabel = nextDir.label;
+            sim.gravityDegrees = nextDir.degrees;
+            sim.gravityShiftBannerTimer = 1.65;
+            sim.cableSwayVelocity += 0.032;
+          }
+        }
+        if (shiftInterval > 0) {
+          const rem = sim.playerActions % shiftInterval;
+          sim.actionsUntilShift = rem === 0 ? shiftInterval : shiftInterval - rem;
+        }
+      }
+    }
+
+    if (sim.gravityShiftBannerTimer > 0) {
+      sim.gravityShiftBannerTimer = Math.max(0, sim.gravityShiftBannerTimer - frameDt);
+    }
+    // Smooth visual rotation of the gravity arrow toward current 90 deg CW step
+    const targetVisualAngle = sim.gravityShiftCount * (Math.PI * 0.5);
+    sim.gravityVisualAngle += (targetVisualAngle - sim.gravityVisualAngle) * Math.min(1, frameDt * 12);
+
     const subSteps = Math.max(1, Math.ceil(frameDt / PHYSICS_CONSTANTS.FIXED_DT));
     const dt = frameDt / subSteps;
 
@@ -207,10 +259,14 @@
   function integrateSubstep(sim, rawSteer, wantGyro, dt) {
     const C = PHYSICS_CONSTANTS;
 
-    // 1. Tramway movement along the cable
+    // 1. Tramway movement along the cable (with rapid repositioning surges on advanced routes)
     const speedFactor = sim.gyroActive ? 0.96 : 1;
+    const rapidMod = sim.level.rapidReposition
+      ? 1 + 0.36 * Math.sin(sim.progress * Math.PI * 6)
+      : 1;
+    sim.repositionFactor = rapidMod;
     sim.elapsed += dt;
-    sim.cableSpeed = (1 / sim.level.duration) * speedFactor;
+    sim.cableSpeed = (1 / sim.level.duration) * speedFactor * rapidMod;
     sim.progress = Math.min(1, sim.progress + sim.cableSpeed * dt);
 
     // 2. Wind force (ambient crosswind + turbulence + gust zones)
@@ -318,11 +374,15 @@
     sim.cableSway += sim.cableSwayVelocity * dt;
     sim.swayTorque = sim.cableSwayVelocity * C.CABLE_SWAY_COUPLING;
 
-    // 5. Gravity effects (downward g restores suspended platform toward vertical balance)
+    // 5. Gravity effects (follows current 90-deg shifted gravity vector g = (gx, gy))
     const armScale = (sim.platform ? sim.platform.spec.armLength : 48) / 48;
     const mass = sim.platform ? sim.platform.spec.mass : 1;
     const gyroAuthority = sim.platform ? sim.platform.spec.gyroAuthority : 1;
-    sim.gravityTorque = -(C.GRAVITY / (C.ARM_LENGTH * armScale)) * C.GRAVITY_SCALE * Math.sin(sim.angle);
+    const g = sim.gravityDirection;
+    sim.gravityTorque =
+      (C.GRAVITY / (C.ARM_LENGTH * armScale)) *
+      C.GRAVITY_SCALE *
+      (-g.y * Math.sin(sim.angle) + g.x * Math.cos(sim.angle));
 
     // 6. Damping & bearing friction
     sim.dampingTorque = -C.DAMPING_COEFF * sim.angularVelocity;
@@ -332,22 +392,24 @@
     // 7. Gyroscope counter-torque (ramped player steer + passive & boosted stabilization)
     sim.smoothedSteer += (rawSteer - sim.smoothedSteer) * Math.min(1, dt * C.GYRO_STEER_RAMP);
 
+    const drainRate = sim.level.gyroDrainRate ?? 0.42;
+    const rechargeRate = sim.level.gyroRechargeRate ?? 0.15;
     sim.gyroActive = wantGyro && sim.gyroCharge > 0.03;
     const targetRpm = sim.gyroActive ? C.BOOST_GYRO_RPM : C.BASE_GYRO_RPM;
     sim.gyroRpm += (targetRpm - sim.gyroRpm) * Math.min(1, dt * 8);
 
     if (sim.gyroActive) {
-      sim.gyroCharge = Math.max(0, sim.gyroCharge - dt * 0.42);
+      sim.gyroCharge = Math.max(0, sim.gyroCharge - dt * drainRate);
     } else {
-      const bonusRecharge = sim.stabilityPct > 78 ? 0.09 : 0;
-      sim.gyroCharge = Math.min(1, sim.gyroCharge + dt * (0.15 + bonusRecharge));
+      const bonusRecharge = sim.stabilityPct > 78 ? 0.08 : 0;
+      sim.gyroCharge = Math.min(1, sim.gyroCharge + dt * (rechargeRate + bonusRecharge));
     }
     sim.gyroSpin += dt * (sim.gyroRpm / 220);
 
     // Corrective gain assists returning to balanced 0-angle when player steers against current tilt
     const isCorrectiveSteer = sim.smoothedSteer * sim.angle < -0.01;
     const correctiveAssist = isCorrectiveSteer
-      ? -Math.sign(sim.angle) * Math.abs(sim.smoothedSteer) * C.GYRO_CORRECTIVE_GAIN
+      ? -Math.sign(sim.angle) * Math.abs(sim.smoothedSteer) * C.GYRO_CORRECTIVE_GAIN * gyroAuthority
       : 0;
 
     const manualGyroTorque = sim.smoothedSteer * C.GYRO_STEER_TORQUE * gyroAuthority + correctiveAssist;
@@ -470,6 +532,7 @@
 
   GyroCable.Physics = {
     GAME_STATES,
+    GRAVITY_DIRECTIONS,
     PHYSICS_CONSTANTS,
     createPlatformEntity,
     createSimulation,

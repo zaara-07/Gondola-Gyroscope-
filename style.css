@@ -503,7 +503,7 @@ button { color: inherit; }
 }
 .progress-card { width: 146px; }
 .stability-hud-card, .gyro-hud-card { min-width: 96px; }
-.tilt-hud-card, .wind-hud-card, .sway-hud-card { min-width: 78px; }
+.tilt-hud-card, .wind-hud-card, .sway-hud-card, .gravity-hud-card { min-width: 74px; }
 .score-card, .timer-card { min-width: 70px; }
 .hud-label { display: flex; justify-content: space-between; gap: 6px; color: #9db2c7; font-size: 7.5px; }
 .hud-label strong { color: var(--ink); font-size: 11px; font-weight: 600; }
@@ -559,6 +559,37 @@ button { color: inherit; }
   color: var(--amber);
   font: 700 12px var(--mono);
   transition: transform .15s ease-out;
+}
+.hud-gravity-arrow {
+  display: inline-block;
+  color: #93c5fd;
+  font: 700 13px var(--mono);
+  transition: transform .28s cubic-bezier(.22, 1, .36, 1), color .15s;
+}
+.gravity-hud-card.is-shifted {
+  border-color: rgba(125, 211, 252, .7);
+  box-shadow: 0 0 14px rgba(56, 189, 248, .3);
+}
+.action-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+}
+.action-pips i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(148, 190, 232, .24);
+  transition: background .12s, box-shadow .12s;
+}
+.action-pips i.is-filled {
+  background: var(--blue-bright);
+  box-shadow: 0 0 5px var(--blue);
+}
+.gust-alert.is-gravity {
+  border-color: rgba(125, 211, 252, .72);
+  color: #e0f2fe;
+  background: rgba(16, 40, 68, .86);
 }
 .hud-sway-track {
   position: relative;

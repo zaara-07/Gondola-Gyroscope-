@@ -17,6 +17,8 @@
   function createControls(options = {}) {
     const handlers = typeof options === 'function' ? { onPause: options } : options;
     const pressed = new Set();
+    let actionSeq = 0;
+    const stabilizationKeys = new Set(['arrowleft', 'arrowright', 'a', 'd', 'space']);
 
     // Multi-touch button tracking keyed by pointerId so steer + boost work simultaneously
     const activeSteerPointers = new Map();
@@ -62,7 +64,13 @@
         return;
       }
 
-      pressed.add(event.code === 'Space' ? 'space' : key);
+      const normalized = event.code === 'Space' ? 'space' : key;
+      if (stabilizationKeys.has(normalized) && !pressed.has(normalized)) {
+        if (!handlers.isGameplayActive || handlers.isGameplayActive()) {
+          actionSeq += 1;
+        }
+      }
+      pressed.add(normalized);
     };
 
     const onKeyUp = (event) => {
@@ -96,6 +104,11 @@
       const direction = Number(button.dataset.steer);
       const onDown = (event) => {
         event.preventDefault();
+        if (!activeSteerPointers.has(event.pointerId)) {
+          if (!handlers.isGameplayActive || handlers.isGameplayActive()) {
+            actionSeq += 1;
+          }
+        }
         activeSteerPointers.set(event.pointerId, direction);
         button.classList.add('is-pressed');
         if (button.setPointerCapture) button.setPointerCapture(event.pointerId);
@@ -121,6 +134,11 @@
     document.querySelectorAll('[data-gyro]').forEach((button) => {
       const onDown = (event) => {
         event.preventDefault();
+        if (!activeGyroPointers.has(event.pointerId)) {
+          if (!handlers.isGameplayActive || handlers.isGameplayActive()) {
+            actionSeq += 1;
+          }
+        }
         activeGyroPointers.add(event.pointerId);
         button.classList.add('is-pressed');
         if (button.setPointerCapture) button.setPointerCapture(event.pointerId);
@@ -168,6 +186,9 @@
       const onDown = (event) => {
         if (event.button !== 0 && event.button !== 2 && event.pointerType === 'mouse') return;
         event.preventDefault();
+        if (!handlers.isGameplayActive || handlers.isGameplayActive()) {
+          actionSeq += 1;
+        }
         const rect = element.getBoundingClientRect();
         dragState.active = true;
         dragState.pointerId = event.pointerId;
@@ -257,7 +278,8 @@
       getInput() {
         return {
           steer: getSteer(),
-          gyro: isGyroPressed()
+          gyro: isGyroPressed(),
+          actionSeq
         };
       },
       destroy() {
