@@ -1,9 +1,90 @@
 /**
- * Mountain aerial tramway route definitions for GyroCable.
- * Each route configures crosswinds, gust zones, external jolts, pylons, and palette.
+ * Mountain aerial tramway route & reusable platform sprite definitions for GyroCable.
  */
 (function (global) {
   const GyroCable = (global.GyroCable = global.GyroCable || {});
+
+  /**
+   * Reusable platform sprite & physical handling presets.
+   * Each level references one of these presets (and may override fields).
+   */
+  const PLATFORM_PRESETS = {
+    'ridge-runner': {
+      id: 'ridge-runner',
+      modelName: 'MK I DAWN SHUTTLE',
+      width: 54,
+      height: 34,
+      armLength: 46,
+      mass: 1.0,
+      gyroAuthority: 1.0,
+      hullColor: '#1e3247',
+      roofColor: '#cbd5e1',
+      trimColor: '#93d5ff',
+      glassColor: '#38bdf8',
+      deckColor: '#0f172a',
+      finColor: '#3b82f6'
+    },
+    'timber-cruiser': {
+      id: 'timber-cruiser',
+      modelName: 'MK II TIMBER CRUISER',
+      width: 58,
+      height: 35,
+      armLength: 48,
+      mass: 1.04,
+      gyroAuthority: 1.02,
+      hullColor: '#1b2d45',
+      roofColor: '#d8e3f0',
+      trimColor: '#7dd3fc',
+      glassColor: '#60a5fa',
+      deckColor: '#0d1522',
+      finColor: '#58b4e8'
+    },
+    'glacier-pod': {
+      id: 'glacier-pod',
+      modelName: 'MK III GLACIER POD',
+      width: 60,
+      height: 36,
+      armLength: 52,
+      mass: 1.08,
+      gyroAuthority: 1.05,
+      hullColor: '#152a3b',
+      roofColor: '#e2eef8',
+      trimColor: '#67e8f9',
+      glassColor: '#22d3ee',
+      deckColor: '#0b1420',
+      finColor: '#06b6d4'
+    },
+    'crest-hauler': {
+      id: 'crest-hauler',
+      modelName: 'MK IV CREST HAULER',
+      width: 64,
+      height: 37,
+      armLength: 50,
+      mass: 1.12,
+      gyroAuthority: 1.08,
+      hullColor: '#222b38',
+      roofColor: '#cbd5e1',
+      trimColor: '#fbbf24',
+      glassColor: '#38bdf8',
+      deckColor: '#0f1622',
+      finColor: '#f59e0b'
+    },
+    'tempest-gyro': {
+      id: 'tempest-gyro',
+      modelName: 'MK V TEMPEST GYRO',
+      width: 66,
+      height: 38,
+      armLength: 52,
+      mass: 1.15,
+      gyroAuthority: 1.12,
+      hullColor: '#161f2e',
+      roofColor: '#d1dce8',
+      trimColor: '#7dd3fc',
+      glassColor: '#38bdf8',
+      deckColor: '#090f18',
+      finColor: '#f87171'
+    }
+  };
 
   const LEVELS = [
     {
@@ -16,6 +97,7 @@
       turbulence: 0.1,
       towers: [0.28, 0.72],
       sag: 0.032,
+      platform: PLATFORM_PRESETS['ridge-runner'],
       gusts: [
         { at: 0.34, width: 0.05, strength: 0.52 },
         { at: 0.74, width: 0.05, strength: -0.56 }
@@ -51,6 +133,7 @@
       turbulence: 0.14,
       towers: [0.24, 0.56, 0.82],
       sag: 0.036,
+      platform: PLATFORM_PRESETS['timber-cruiser'],
       gusts: [
         { at: 0.21, width: 0.048, strength: -0.74 },
         { at: 0.5, width: 0.05, strength: 0.84 },
@@ -88,6 +171,7 @@
       turbulence: 0.17,
       towers: [0.19, 0.78],
       sag: 0.045,
+      platform: PLATFORM_PRESETS['glacier-pod'],
       gusts: [
         { at: 0.18, width: 0.045, strength: 0.85 },
         { at: 0.41, width: 0.05, strength: -0.92 },
@@ -127,6 +211,7 @@
       turbulence: 0.2,
       towers: [0.22, 0.52, 0.81],
       sag: 0.038,
+      platform: PLATFORM_PRESETS['crest-hauler'],
       gusts: [
         { at: 0.16, width: 0.045, strength: 0.94 },
         { at: 0.36, width: 0.045, strength: -1.04 },
@@ -167,6 +252,7 @@
       turbulence: 0.24,
       towers: [0.2, 0.48, 0.76],
       sag: 0.042,
+      platform: PLATFORM_PRESETS['tempest-gyro'],
       gusts: [
         { at: 0.14, width: 0.045, strength: -1.05 },
         { at: 0.29, width: 0.045, strength: 1.12 },
@@ -211,5 +297,12 @@
     return LEVELS[index + 1];
   }
 
-  GyroCable.Levels = { LEVELS, getLevel, getNextLevel };
+  function getPlatformPreset(idOrLevel) {
+    if (typeof idOrLevel === 'string') {
+      return PLATFORM_PRESETS[idOrLevel] || PLATFORM_PRESETS['ridge-runner'];
+    }
+    return (idOrLevel && idOrLevel.platform) || PLATFORM_PRESETS['ridge-runner'];
+  }
+
+  GyroCable.Levels = { LEVELS, PLATFORM_PRESETS, getLevel, getNextLevel, getPlatformPreset };
 })(window);

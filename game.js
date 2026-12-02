@@ -4,7 +4,7 @@
  */
 (function (global) {
   const GyroCable = (global.GyroCable = global.GyroCable || {});
-  const { getLevel, getNextLevel } = GyroCable.Levels;
+  const { getLevel, getNextLevel, getPlatformPreset } = GyroCable.Levels;
   const {
     GAME_STATES,
     calculateStars,
@@ -272,6 +272,265 @@
     ctx.closePath();
   }
 
+  /**
+   * Reusable 2D Tramway Platform Sprite Renderer.
+   * Renders the cable-sheave mechanism, suspension cable, gyroscope indicator,
+   * platform body, rotation animation, and on-board stability indicator for any
+   * level preset or background gondola.
+   */
+  function drawTramwayPlatformSprite(ctx, {
+    pivotX,
+    pivotY,
+    slopeAngle,
+    tilt,
+    spec,
+    scale = 1,
+    sheaveSpin = 0,
+    gyroSpin = 0,
+    gimbalTilt = 0,
+    gyroActive = false,
+    stability = 100,
+    suspensionLoad = 1,
+    showWarningBeacon = false,
+    showGravityLine = false,
+    joltProgress = null,
+    time = 0,
+    noMotion = false
+  }) {
+    const armLength = spec.armLength * scale;
+    const deckW = spec.width * scale;
+    const deckH = spec.height * scale;
+
+    const platformX = pivotX + Math.sin(tilt) * armLength;
+    const platformY = pivotY + Math.cos(tilt) * armLength;
+    const stabilityColor = stability > 72 ? '#7dd3fc' : stability > 40 ? '#fbbf24' : '#f87171';
+
+    ctx.save();
+
+    // 0. Optional downward gravity plumb-line reference (g ↓)
+    if (showGravityLine) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(147, 197, 253, 0.48)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(pivotX, pivotY + 6 * scale);
+      ctx.lineTo(pivotX, pivotY + armLength + deckH * 0.96);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const arrowY = pivotY + armLength + deckH * 0.96;
+      ctx.fillStyle = 'rgba(147, 197, 253, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(pivotX, arrowY + 4);
+      ctx.lineTo(pivotX - 3.5, arrowY - 2);
+      ctx.lineTo(pivotX + 3.5, arrowY - 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // External jolt shockwave ring at the sheave hub
+    if (joltProgress !== null && !noMotion) {
+      const shockRadius = (11 + joltProgress * 30) * scale;
+      ctx.strokeStyle = `rgba(248, 113, 113, ${(1 - joltProgress) * 0.88})`;
+      ctx.lineWidth = 2.2 * scale;
+      ctx.beginPath();
+      ctx.arc(pivotX, pivotY, shockRadius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 1. Suspension Cable (dual high-tensile braided hanger strands rotating with tilt)
+    const yokeX = platformX - Math.sin(tilt) * (deckH * 0.5);
+    const yokeY = platformY - Math.cos(tilt) * (deckH * 0.5);
+    const perpX = Math.cos(tilt);
+    const perpY = -Math.sin(tilt);
+    const cableAlpha = Math.min(1, 0.68 + (suspensionLoad - 0.8) * 0.35);
+
+    ctx.strokeStyle = `rgba(148, 163, 184, ${cableAlpha})`;
+    ctx.lineWidth = Math.max(1.2, 1.9 * scale);
+    ctx.beginPath();
+    ctx.moveTo(pivotX - 4 * scale, pivotY + 6 * scale);
+    ctx.lineTo(yokeX - perpX * 5.5 * scale, yokeY - perpY * 5.5 * scale);
+    ctx.moveTo(pivotX + 4 * scale, pivotY + 6 * scale);
+    ctx.lineTo(yokeX + perpX * 5.5 * scale, yokeY + perpY * 5.5 * scale);
+    ctx.stroke();
+
+    // Central damper piston rod
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = Math.max(1, 1.1 * scale);
+    ctx.beginPath();
+    ctx.moveTo(pivotX, pivotY + 7 * scale);
+    ctx.lineTo(yokeX, yokeY);
+    ctx.stroke();
+
+    // 2. Cable-Sheave Mechanism & Mounted Gyroscope Indicator
+    ctx.save();
+    ctx.translate(pivotX, pivotY);
+    ctx.rotate(slopeAngle);
+
+    // Carrier bogie beam
+    drawRoundedRect(ctx, -17 * scale, -6 * scale, 34 * scale, 5 * scale, 2 * scale);
+    ctx.fillStyle = '#dbeafe';
+    ctx.fill();
+
+    // 4 spinning grooved cable-sheave pulleys
+    [-12, -4.5, 4.5, 12].forEach((wx) => {
+      ctx.save();
+      ctx.translate(wx * scale, -1.2 * scale);
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = spec.trimColor;
+      ctx.lineWidth = Math.max(0.9, 1.2 * scale);
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.1 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.rotate(sheaveSpin);
+      ctx.beginPath();
+      ctx.moveTo(-2.2 * scale, 0);
+      ctx.lineTo(2.2 * scale, 0);
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Cable-Sheave Gyroscope Gimbal & Spinning Rotor
+    const gyroR = 8.4 * scale;
+    ctx.save();
+    ctx.translate(0, 4.5 * scale);
+    ctx.rotate(gimbalTilt);
+    ctx.fillStyle = gyroActive ? 'rgba(125, 211, 252, 0.30)' : 'rgba(15, 23, 42, 0.95)';
+    ctx.strokeStyle = gyroActive ? '#e0f2fe' : spec.trimColor;
+    ctx.lineWidth = (gyroActive ? 2.2 : 1.5) * scale;
+    ctx.beginPath();
+    ctx.arc(0, 0, gyroR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Gimbal precession axis ticks
+    ctx.beginPath();
+    ctx.moveTo(-gyroR - 2 * scale, 0);
+    ctx.lineTo(-gyroR + 1.5 * scale, 0);
+    ctx.moveTo(gyroR - 1.5 * scale, 0);
+    ctx.lineTo(gyroR + 2 * scale, 0);
+    ctx.stroke();
+
+    ctx.rotate(gyroSpin);
+    ctx.strokeStyle = gyroActive ? '#ffffff' : '#7dd3fc';
+    ctx.lineWidth = Math.max(1, 1.6 * scale);
+    ctx.beginPath();
+    ctx.moveTo(-gyroR * 0.72, 0);
+    ctx.lineTo(gyroR * 0.72, 0);
+    ctx.moveTo(0, -gyroR * 0.72);
+    ctx.lineTo(0, gyroR * 0.72);
+    ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+
+    // 3. Platform Body (rotated realistically by tilt angle)
+    ctx.translate(platformX, platformY);
+    ctx.rotate(tilt);
+
+    // Active gyroscope kinetic stabilization aura
+    if (gyroActive) {
+      const pulse = noMotion ? 1 : 0.85 + Math.sin(time * 18) * 0.15;
+      ctx.strokeStyle = `rgba(125, 211, 252, ${0.52 * pulse})`;
+      ctx.lineWidth = 2.2 * scale;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, deckW * 0.82, deckH * 0.96, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Upper suspension yoke & canopy roof
+    drawRoundedRect(ctx, -deckW * 0.45, -deckH * 0.56, deckW * 0.9, deckH * 0.17, 3 * scale);
+    ctx.fillStyle = spec.roofColor;
+    ctx.fill();
+
+    // Main observation cabin body
+    drawRoundedRect(ctx, -deckW * 0.47, -deckH * 0.4, deckW * 0.94, deckH * 0.64, 5 * scale);
+    ctx.fillStyle = spec.hullColor;
+    ctx.fill();
+    ctx.strokeStyle = spec.trimColor;
+    ctx.lineWidth = Math.max(1, 1.4 * scale);
+    ctx.stroke();
+
+    // Panoramic tinted glass with specular streak
+    drawRoundedRect(ctx, -deckW * 0.35, -deckH * 0.29, deckW * 0.7, deckH * 0.36, 3 * scale);
+    ctx.fillStyle = spec.glassColor;
+    ctx.fill();
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
+    ctx.fillRect(-deckW * 0.29, -deckH * 0.24, deckW * 0.24, deckH * 0.08);
+
+    // Under-deck aerodynamic stabilizer fins
+    ctx.fillStyle = spec.finColor;
+    ctx.beginPath();
+    ctx.moveTo(-deckW * 0.46, deckH * 0.44);
+    ctx.lineTo(-deckW * 0.34, deckH * 0.62);
+    ctx.lineTo(-deckW * 0.24, deckH * 0.44);
+    ctx.moveTo(deckW * 0.46, deckH * 0.44);
+    ctx.lineTo(deckW * 0.34, deckH * 0.62);
+    ctx.lineTo(deckW * 0.24, deckH * 0.44);
+    ctx.fill();
+
+    // Heavy lower stabilization platform deck
+    drawRoundedRect(ctx, -deckW * 0.64, deckH * 0.2, deckW * 1.28, deckH * 0.24, 3 * scale);
+    ctx.fillStyle = spec.deckColor;
+    ctx.fill();
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = Math.max(0.9, 1.2 * scale);
+    ctx.stroke();
+
+    // Deck safety guardrails
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = Math.max(0.9, 1.2 * scale);
+    ctx.beginPath();
+    ctx.moveTo(-deckW * 0.58, deckH * 0.2);
+    ctx.lineTo(-deckW * 0.58, deckH * 0.04);
+    ctx.lineTo(-deckW * 0.47, deckH * 0.04);
+    ctx.moveTo(deckW * 0.58, deckH * 0.2);
+    ctx.lineTo(deckW * 0.58, deckH * 0.04);
+    ctx.lineTo(deckW * 0.47, deckH * 0.04);
+    ctx.stroke();
+
+    // 4. On-Board Gyroscope Rotor Indicator Dial (center fascia)
+    if (scale >= 0.7) {
+      ctx.save();
+      ctx.translate(0, deckH * 0.12);
+      ctx.fillStyle = '#09111b';
+      ctx.strokeStyle = gyroActive ? '#e0f2fe' : spec.trimColor;
+      ctx.lineWidth = 1.1 * scale;
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.4 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.rotate(gyroSpin);
+      ctx.beginPath();
+      ctx.moveTo(-3 * scale, 0);
+      ctx.lineTo(3 * scale, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 5. On-Board Stability Indicator (horizon LED bar + tilt arc)
+    const barMaxW = deckW * 0.88;
+    const barFillW = barMaxW * Math.max(0.12, stability / 100);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.fillRect(-barMaxW / 2, deckH * 0.29, barMaxW, 3 * scale);
+    ctx.fillStyle = stabilityColor;
+    ctx.fillRect(-barFillW / 2, deckH * 0.29, barFillW, 3 * scale);
+
+    // Roof stability alert strobe when critical
+    if (showWarningBeacon && stability < 45) {
+      const blink = noMotion || Math.sin(time * 14) > 0;
+      if (blink) {
+        ctx.fillStyle = '#f87171';
+        ctx.beginPath();
+        ctx.arc(0, -deckH * 0.63, 3.2 * scale, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+
   /* ------------------------------------------------------------------------ */
   /* Procedural Web Audio Sound Engine                                        */
   /* ------------------------------------------------------------------------ */
@@ -496,7 +755,7 @@
       }
       ctx.stroke();
 
-      // Animated Cable Car position (smooth ping-pong or wrap)
+      // Animated Cable Car using reusable TramwayPlatform sprite
       const rawT = noMotion ? cfg.initialT : ((time * cfg.speed + cfg.phase) % 1);
       const t = cfg.reverse ? 1 - rawT : rawT;
       const pt = pointAt(t);
@@ -505,51 +764,21 @@
       const slope = Math.atan2(pAhead.y - pBehind.y, pAhead.x - pBehind.x);
       const sway = noMotion ? 0 : Math.sin(time * 2.1 + cfg.phase * 6) * 0.07;
 
-      const s = cfg.scale;
-      const arm = 38 * s;
-      const carW = 46 * s;
-      const carH = 30 * s;
-
-      // Sheave carriage
-      ctx.save();
-      ctx.translate(pt.x, pt.y);
-      ctx.rotate(slope);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(-11 * s, -4 * s, 22 * s, 4 * s);
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.arc(0, 2 * s, 5 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      // Suspension rod + cabin
-      const cx = pt.x + Math.sin(sway) * arm;
-      const cy = pt.y + Math.cos(sway) * arm;
-      ctx.strokeStyle = '#64748b';
-      ctx.lineWidth = 2.6 * s;
-      ctx.beginPath();
-      ctx.moveTo(pt.x, pt.y + 3 * s);
-      ctx.lineTo(cx, cy - carH * 0.45);
-      ctx.stroke();
-
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(sway);
-
-      drawRoundedRect(ctx, -carW / 2, -carH / 2, carW, carH, 5 * s);
-      ctx.fillStyle = cfg.cabinFill;
-      ctx.fill();
-      ctx.strokeStyle = cfg.cabinStroke;
-      ctx.lineWidth = 1.4 * s;
-      ctx.stroke();
-
-      drawRoundedRect(ctx, -carW * 0.36, -carH * 0.27, carW * 0.72, carH * 0.42, 3 * s);
-      ctx.fillStyle = 'rgba(125, 211, 252, 0.75)';
-      ctx.fill();
-
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(-carW * 0.32, carH * 0.25, carW * 0.64, 2.2 * s);
-      ctx.restore();
+      drawTramwayPlatformSprite(ctx, {
+        pivotX: pt.x,
+        pivotY: pt.y,
+        slopeAngle: slope,
+        tilt: sway,
+        spec: getPlatformPreset(cfg.presetId),
+        scale: cfg.scale,
+        sheaveSpin: rawT * 48 * (cfg.reverse ? -1 : 1),
+        gyroSpin: time * 10,
+        gimbalTilt: -sway * 0.6,
+        gyroActive: cfg.scale >= 0.9,
+        stability: 95,
+        time,
+        noMotion
+      });
     }
 
     return {
@@ -622,11 +851,10 @@
           phase: 0.2,
           reverse: true,
           initialT: 0.55,
-          scale: 0.72,
+          scale: 0.68,
+          presetId: 'glacier-pod',
           cableColor: 'rgba(148, 190, 232, 0.45)',
-          towerColor: 'rgba(20, 32, 46, 0.78)',
-          cabinFill: '#1a2c40',
-          cabinStroke: 'rgba(125, 211, 252, 0.55)'
+          towerColor: 'rgba(20, 32, 46, 0.78)'
         });
 
         // Near dark-grey alpine ridge + foreground hero cable car
@@ -643,11 +871,10 @@
           phase: 0.15,
           reverse: false,
           initialT: 0.48,
-          scale: 1.05,
+          scale: 0.98,
+          presetId: 'crest-hauler',
           cableColor: 'rgba(203, 224, 247, 0.78)',
-          towerColor: 'rgba(15, 23, 34, 0.92)',
-          cabinFill: '#1e3247',
-          cabinStroke: '#93d5ff'
+          towerColor: 'rgba(15, 23, 34, 0.92)'
         });
       }
     };
@@ -861,38 +1088,32 @@
       }
       ctx.stroke();
 
-      // Two opposing moving background gondolas
+      // Two opposing moving background gondolas reusing platform presets
       [
-        { phase: 0.15, reverse: false },
-        { phase: 0.65, reverse: true }
+        { phase: 0.15, reverse: false, presetId: 'ridge-runner' },
+        { phase: 0.65, reverse: true, presetId: 'timber-cruiser' }
       ].forEach((g) => {
         const rawT = noMotion ? g.phase : (time * 0.032 + g.phase) % 1;
         const t = g.reverse ? 1 - rawT : rawT;
         const pt = bgPoint(t);
+        const pAhead = bgPoint(Math.min(1, t + 0.01));
+        const pBehind = bgPoint(Math.max(0, t - 0.01));
+        const slope = Math.atan2(pAhead.y - pBehind.y, pAhead.x - pBehind.x);
         const sway = noMotion ? 0 : windForce * 0.06 + Math.sin(time * 2.3 + g.phase * 8) * 0.04;
-        const arm = 18;
-        const gx = pt.x + Math.sin(sway) * arm;
-        const gy = pt.y + Math.cos(sway) * arm;
 
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(pt.x, pt.y);
-        ctx.lineTo(gx, gy - 5);
-        ctx.stroke();
-
-        ctx.save();
-        ctx.translate(gx, gy);
-        ctx.rotate(sway);
-        drawRoundedRect(ctx, -11, -7, 22, 14, 3);
-        ctx.fillStyle = '#1b2b3f';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(125, 211, 252, 0.52)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(125, 211, 252, 0.65)';
-        ctx.fillRect(-7, -4, 14, 5);
-        ctx.restore();
+        drawTramwayPlatformSprite(ctx, {
+          pivotX: pt.x,
+          pivotY: pt.y,
+          slopeAngle: slope,
+          tilt: sway,
+          spec: getPlatformPreset(g.presetId),
+          scale: 0.44,
+          sheaveSpin: rawT * 36 * (g.reverse ? -1 : 1),
+          gyroSpin: time * 8,
+          stability: 92,
+          time,
+          noMotion
+        });
       });
 
       ctx.restore();
@@ -1287,171 +1508,29 @@
       const stability = getStability(currentSim);
       const microSway = currentSim.state === GAME_STATES.PLAYING && !noMotion ? Math.sin(time * 2.1) * 0.006 : 0;
       const tilt = currentSim.angle + microSway;
+      const platform = currentSim.platform;
+      const spec = platform ? platform.spec : getPlatformPreset(currentSim.level);
+      const scale = Math.max(0.85, Math.min(1.12, Math.min(w / 760, h / 500)));
 
-      const armLength = Math.max(40, Math.min(54, h * 0.084));
-      const deckW = Math.max(48, Math.min(64, w * 0.08));
-      const deckH = deckW * 0.62;
-
-      const pivotX = cable.x;
-      const pivotY = cable.y + 1;
-      const platformX = pivotX + Math.sin(tilt) * armLength;
-      const platformY = pivotY + Math.cos(tilt) * armLength;
-
-      ctx.save();
-
-      // Gravity Direction Reference Plumb-Line (g ↓)
-      if (settings.gravityGuide) {
-        ctx.save();
-        ctx.strokeStyle = 'rgba(147, 197, 253, 0.48)';
-        ctx.lineWidth = 1.2;
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.moveTo(pivotX, pivotY + 6);
-        ctx.lineTo(pivotX, pivotY + armLength + deckH * 0.94);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        const arrowY = pivotY + armLength + deckH * 0.94;
-        ctx.fillStyle = 'rgba(147, 197, 253, 0.82)';
-        ctx.beginPath();
-        ctx.moveTo(pivotX, arrowY + 4);
-        ctx.lineTo(pivotX - 3.5, arrowY - 2);
-        ctx.lineTo(pivotX + 3.5, arrowY - 2);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
-
-      // External jolt shockwave ring
-      if (currentSim.activeJolt && !noMotion) {
-        const t = Math.max(0, 1 - currentSim.activeJolt.timer / 1.35);
-        const shockRadius = 11 + t * 30;
-        ctx.strokeStyle = `rgba(248, 113, 113, ${(1 - t) * 0.88})`;
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(pivotX, pivotY, shockRadius, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // Cable-Sheave Carriage & Concentric Gyroscope Assembly
-      ctx.save();
-      ctx.translate(pivotX, pivotY);
-      ctx.rotate(slopeAngle);
-      ctx.fillStyle = '#dbeafe';
-      ctx.fillRect(-16, -5.5, 32, 4.5);
-
-      [-11, -4, 4, 11].forEach((wx) => {
-        ctx.fillStyle = '#0f172a';
-        ctx.strokeStyle = '#93c5fd';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(wx, -1, 3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+      drawTramwayPlatformSprite(ctx, {
+        pivotX: cable.x,
+        pivotY: cable.y + 1,
+        slopeAngle,
+        tilt,
+        spec,
+        scale,
+        sheaveSpin: platform ? platform.sheaveSpin : currentSim.progress * 60,
+        gyroSpin: currentSim.gyroSpin,
+        gimbalTilt: platform ? platform.gimbalTilt : 0,
+        gyroActive: currentSim.gyroActive,
+        stability,
+        suspensionLoad: platform ? platform.suspensionLoad : 1,
+        showWarningBeacon: currentSim.state === GAME_STATES.PLAYING,
+        showGravityLine: settings.gravityGuide,
+        joltProgress: currentSim.activeJolt ? Math.max(0, 1 - currentSim.activeJolt.timer / 1.35) : null,
+        time,
+        noMotion
       });
-
-      const gyroRadius = 8.2;
-      ctx.fillStyle = currentSim.gyroActive ? 'rgba(125, 211, 252, 0.28)' : 'rgba(15, 23, 42, 0.95)';
-      ctx.strokeStyle = currentSim.gyroActive ? '#bae6fd' : '#58b4e8';
-      ctx.lineWidth = currentSim.gyroActive ? 2.2 : 1.5;
-      ctx.beginPath();
-      ctx.arc(0, 4, gyroRadius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.save();
-      ctx.translate(0, 4);
-      ctx.rotate(currentSim.gyroSpin);
-      ctx.strokeStyle = currentSim.gyroActive ? '#f0f9ff' : '#7dd3fc';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-gyroRadius + 2, 0);
-      ctx.lineTo(gyroRadius - 2, 0);
-      ctx.moveTo(0, -gyroRadius + 2);
-      ctx.lineTo(0, gyroRadius - 2);
-      ctx.stroke();
-      ctx.restore();
-      ctx.restore();
-
-      // Suspension A-Frame Strut
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.moveTo(pivotX - 3, pivotY + 8);
-      ctx.lineTo(platformX - deckW * 0.14, platformY - deckH * 0.48);
-      ctx.moveTo(pivotX + 3, pivotY + 8);
-      ctx.lineTo(platformX + deckW * 0.14, platformY - deckH * 0.48);
-      ctx.stroke();
-
-      // Side-View Stabilization Platform & Cabin
-      ctx.translate(platformX, platformY);
-      ctx.rotate(tilt);
-
-      if (currentSim.gyroActive) {
-        const pulse = noMotion ? 1 : 0.85 + Math.sin(time * 18) * 0.15;
-        ctx.strokeStyle = `rgba(125, 211, 252, ${0.48 * pulse})`;
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, deckW * 0.76, deckH * 0.88, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // Canopy roof
-      drawRoundedRect(ctx, -deckW * 0.44, -deckH * 0.54, deckW * 0.88, deckH * 0.16, 3);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fill();
-
-      // Observation cabin body
-      drawRoundedRect(ctx, -deckW * 0.46, -deckH * 0.38, deckW * 0.92, deckH * 0.64, 5);
-      ctx.fillStyle = '#1e3247';
-      ctx.fill();
-      ctx.strokeStyle = '#93d5ff';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-
-      // Panoramic glass
-      drawRoundedRect(ctx, -deckW * 0.34, -deckH * 0.27, deckW * 0.68, deckH * 0.36, 3);
-      ctx.fillStyle = '#38bdf8';
-      ctx.fill();
-      ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
-      ctx.fillRect(-deckW * 0.28, -deckH * 0.22, deckW * 0.24, deckH * 0.08);
-
-      // Extended Stabilization Platform Deck + Safety Railings
-      drawRoundedRect(ctx, -deckW * 0.62, deckH * 0.22, deckW * 1.24, deckH * 0.22, 3);
-      ctx.fillStyle = '#0f172a';
-      ctx.fill();
-      ctx.strokeStyle = '#64748b';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-
-      // Deck guardrail posts
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(-deckW * 0.56, deckH * 0.22);
-      ctx.lineTo(-deckW * 0.56, deckH * 0.06);
-      ctx.lineTo(-deckW * 0.46, deckH * 0.06);
-      ctx.moveTo(deckW * 0.56, deckH * 0.22);
-      ctx.lineTo(deckW * 0.56, deckH * 0.06);
-      ctx.lineTo(deckW * 0.46, deckH * 0.06);
-      ctx.stroke();
-
-      // Level-horizon stability LED strip along platform deck
-      const ledColor = stability > 72 ? '#7dd3fc' : stability > 40 ? '#fbbf24' : '#f87171';
-      ctx.fillStyle = ledColor;
-      ctx.fillRect(-deckW * 0.42, deckH * 0.3, deckW * 0.84, 2.5);
-
-      // Roof warning beacon when platform stability < 45%
-      if (currentSim.state === GAME_STATES.PLAYING && stability < 45) {
-        const blink = noMotion || Math.sin(time * 14) > 0;
-        if (blink) {
-          ctx.fillStyle = '#f87171';
-          ctx.beginPath();
-          ctx.arc(0, -deckH * 0.6, 3.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      ctx.restore();
     }
 
     return {

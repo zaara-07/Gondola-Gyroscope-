@@ -167,7 +167,8 @@
         meta.className = 'level-card-meta';
         const joltCount = (level.jolts && level.jolts.length) || 0;
         const gustCount = (level.gusts && level.gusts.length) || 0;
-        meta.textContent = `${level.elevation} • ${level.duration}s • ${gustCount} GUSTS • ${joltCount} JOLTS`;
+        const model = level.platform ? level.platform.modelName : 'MK I SHUTTLE';
+        meta.textContent = `${level.elevation} • ${model} • ${gustCount} GUSTS • ${joltCount} JOLTS`;
 
         left.append(titleRow, meta);
 

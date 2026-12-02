@@ -37,13 +37,45 @@
   });
 
   /**
+   * Creates a reusable tramway platform instance from a level's platform preset.
+   * @param {object} level
+   */
+  function createPlatformEntity(level) {
+    const fallback = {
+      id: 'ridge-runner',
+      modelName: 'MK I DAWN SHUTTLE',
+      width: 54,
+      height: 34,
+      armLength: 46,
+      mass: 1.0,
+      gyroAuthority: 1.0,
+      hullColor: '#1e3247',
+      roofColor: '#cbd5e1',
+      trimColor: '#93d5ff',
+      glassColor: '#38bdf8',
+      deckColor: '#0f172a',
+      finColor: '#3b82f6'
+    };
+    const spec = Object.assign({}, fallback, level && level.platform ? level.platform : {});
+    return {
+      spec,
+      sheaveSpin: 0,
+      gimbalTilt: 0,
+      suspensionLoad: 1,
+      steerInput: 0
+    };
+  }
+
+  /**
    * Creates a fresh simulation state object for the selected mountain route.
    * @param {object} level
+   * @param {string} [initialState]
    */
   function createSimulation(level, initialState = GAME_STATES.HOME) {
     return {
       state: initialState,
       level,
+      platform: createPlatformEntity(level),
       progress: 0,
       cableSpeed: 1 / level.duration,
       elapsed: 0,
@@ -227,7 +259,10 @@
 
     // 5. Gravity direction & pendulum restoring torque (downward g = 9.81 m/s^2)
     // Gravity pulls the hanging platform toward vertical (angle = 0)
-    const gravityTorque = -(PHYSICS_CONSTANTS.GRAVITY / PHYSICS_CONSTANTS.ARM_LENGTH) * 0.56 * Math.sin(sim.angle);
+    const armScale = (sim.platform ? sim.platform.spec.armLength : 48) / 48;
+    const mass = sim.platform ? sim.platform.spec.mass : 1;
+    const gyroAuthority = sim.platform ? sim.platform.spec.gyroAuthority : 1;
+    const gravityTorque = -(PHYSICS_CONSTANTS.GRAVITY / (PHYSICS_CONSTANTS.ARM_LENGTH * armScale)) * 0.56 * Math.sin(sim.angle);
     sim.gravityTorque = gravityTorque;
 
     // 6. Cable-sheave gyroscope stabilization
@@ -244,15 +279,24 @@
     sim.gyroSpin += dt * (sim.gyroRpm / 220);
 
     // Gyroscope control torque (manual gimbal steering) + active flywheel dampening
-    const controlTorque = steer * 3.55;
-    const gyroDamping = sim.gyroActive ? 4.45 : 1.56;
-    const gyroAlignmentTorque = sim.gyroActive ? -1.95 * Math.sin(sim.angle) : 0;
+    const controlTorque = steer * 3.55 * gyroAuthority;
+    const gyroDamping = (sim.gyroActive ? 4.45 : 1.56) * gyroAuthority;
+    const gyroAlignmentTorque = sim.gyroActive ? -1.95 * gyroAuthority * Math.sin(sim.angle) : 0;
     sim.gyroTorque = controlTorque + gyroAlignmentTorque - sim.angularVelocity * gyroDamping;
 
-    // 7. Integrate platform angular velocity & tilt angle
-    const netAcceleration = crosswindTorque + sim.swayTorque + gravityTorque + sim.gyroTorque;
-    sim.angularVelocity += netAcceleration * dt + joltImpulse;
+    // 7. Integrate platform angular velocity & tilt angle using platform rotational inertia (mass)
+    const netAcceleration = (crosswindTorque + sim.swayTorque + gravityTorque + sim.gyroTorque) / mass;
+    sim.angularVelocity += netAcceleration * dt + joltImpulse / mass;
     sim.angle += sim.angularVelocity * dt;
+
+    // Update platform sprite animation telemetry (sheave rotation, gimbal precession, cable tension)
+    if (sim.platform) {
+      sim.platform.sheaveSpin += sim.cableSpeed * dt * 62;
+      sim.platform.steerInput = steer;
+      const targetGimbal = steer * 0.34 - sim.angularVelocity * 0.14;
+      sim.platform.gimbalTilt += (targetGimbal - sim.platform.gimbalTilt) * Math.min(1, dt * 12);
+      sim.platform.suspensionLoad = Math.max(0.75, Math.cos(sim.angle) + Math.abs(sim.angularVelocity) * 0.18);
+    }
 
     // 8. Update stability percentage & score
     sim.stabilityPct = getStability(sim);
@@ -330,6 +374,7 @@
   GyroCable.Physics = {
     GAME_STATES,
     PHYSICS_CONSTANTS,
+    createPlatformEntity,
     createSimulation,
     transitionState,
     stepSimulation,
