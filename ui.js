@@ -376,13 +376,69 @@
         const angleDeg = (sim.angle * 180) / Math.PI;
         const needlePosition = 50 + Math.max(-48, Math.min(48, (sim.angle / maxTilt) * 48));
 
+        const stabilityColor = stability > 72 ? 'var(--blue-bright)' : stability > 40 ? 'var(--amber)' : 'var(--danger)';
+        const gyroPct = Math.round(sim.gyroCharge * 100);
+        const gyroColor = sim.gyroActive ? '#e0f2fe' : gyroPct < 20 ? 'var(--amber)' : 'var(--blue-bright)';
+        const windSpeed = getWindSpeed(sim);
+        const swaySigned = Math.max(-1, Math.min(1, sim.cableSway * 160));
+        const swayCm = Math.abs(sim.cableSway * 1000).toFixed(1);
+        const gustActive = Math.abs(sim.gustForce) > 0.16;
+
+        // Top Stage HUD Cards (real-time)
         byId('progress-value').textContent = `${Math.round(sim.progress * 100)}%`;
         byId('progress-fill').style.width = `${sim.progress * 100}%`;
+
         byId('hud-stability-value').textContent = `${stability}%`;
-        byId('hud-stability-value').style.color = stability > 72 ? 'var(--blue-bright)' : stability > 40 ? 'var(--amber)' : 'var(--danger)';
+        byId('hud-stability-value').style.color = stabilityColor;
+        byId('hud-stability-fill').style.width = `${stability}%`;
+        byId('hud-stability-fill').style.background = stabilityColor;
+
+        byId('hud-gyro-value').textContent = `${gyroPct}%`;
+        byId('hud-gyro-value').style.color = gyroColor;
+        byId('hud-gyro-fill').style.width = `${gyroPct}%`;
+        byId('hud-gyro-fill').style.background = gyroColor;
+        byId('hud-gyro-card').classList.toggle('is-boosting', Boolean(sim.gyroActive));
+
+        byId('hud-tilt-value').textContent = `${Math.abs(angleDeg).toFixed(1)}°`;
+        byId('hud-tilt-value').style.color = stabilityColor;
+        byId('hud-tilt-bubble').style.left = `${needlePosition}%`;
+        byId('hud-tilt-bubble').style.background = stabilityColor;
+
+        byId('hud-wind-value').textContent = `${windSpeed}`;
+        const windArrow = byId('hud-wind-arrow');
+        windArrow.style.transform = `rotate(${windSpeed < 2 ? 0 : sim.windDirection < 0 ? 180 : 0}deg)`;
+        windArrow.style.opacity = windSpeed < 2 ? '0.35' : '1';
+
+        byId('hud-sway-value').textContent = `${swayCm}cm`;
+        byId('hud-sway-dot').style.left = `${50 + swaySigned * 42}%`;
+
         byId('score-value').textContent = String(sim.score);
         byId('timer-value').textContent = formatTime(sim.elapsed);
 
+        // Dynamic Current Objective HUD readout
+        let objectiveText = `Reach ${sim.level.name} Summit (${Math.round(sim.progress * 100)}%)`;
+        if (sim.state === GAME_STATES.READY) {
+          objectiveText = `Launch & stabilize platform to ${sim.level.name} Summit`;
+        } else if (sim.state === GAME_STATES.WON) {
+          objectiveText = `Summit reached! Avg stability ${getAverageStability(sim)}%`;
+        } else if (sim.state === GAME_STATES.LOST) {
+          objectiveText = 'Platform capsized — stabilize & retry route';
+        } else if (sim.state === GAME_STATES.PAUSED) {
+          objectiveText = 'Simulation paused — press P to resume';
+        } else if (sim.activeJolt) {
+          objectiveText = `Absorb ${sim.activeJolt.label.toLowerCase()} & center tilt`;
+        } else if (gustActive) {
+          objectiveText = `Counter ${sim.gustForce < 0 ? 'left' : 'right'} crosswind gust`;
+        } else if (sim.upcomingJolt) {
+          objectiveText = `Brace for ${sim.upcomingJolt.label.toLowerCase()} (Space)`;
+        } else if (sim.progress > 0.85) {
+          objectiveText = 'Final approach — hold level for Summit Docking';
+        } else if (stability < 45) {
+          objectiveText = 'Recover platform balance toward vertical gravity ↓';
+        }
+        byId('hud-objective').textContent = objectiveText;
+
+        // Pilot Console Gauges
         byId('tilt-value').textContent = `${Math.abs(angleDeg).toFixed(1)}°`;
         byId('tilt-direction').textContent = Math.abs(angleDeg) < 1 ? '—' : angleDeg < 0 ? '↶' : '↷';
         const tiltRing = byId('tilt-ring');
@@ -394,15 +450,14 @@
         byId('stability-meter').setAttribute('aria-valuenow', String(stability));
         byId('stability-percent').textContent = `${stability}%`;
         byId('stability-word').textContent = stability > 72 ? 'OPTIMAL' : stability > 40 ? 'CORRECTING' : 'CRITICAL';
-        byId('stability-word').style.color = stability > 72 ? 'var(--blue-bright)' : stability > 40 ? 'var(--amber)' : 'var(--danger)';
+        byId('stability-word').style.color = stabilityColor;
 
-        const gyroPct = Math.round(sim.gyroCharge * 100);
         const rpmFormatted = Math.round(sim.gyroRpm).toLocaleString();
         byId('gyro-percent').textContent = `${gyroPct}%`;
         byId('gyro-fill').style.width = `${gyroPct}%`;
-        byId('gyro-fill').style.background = sim.gyroActive ? '#bae6fd' : gyroPct < 20 ? 'var(--amber)' : 'var(--blue-bright)';
+        byId('gyro-fill').style.background = gyroColor;
         byId('gyro-state').textContent = `${rpmFormatted} RPM`;
-        byId('gyro-state').style.color = sim.gyroActive ? '#bae6fd' : gyroPct < 15 ? 'var(--amber)' : 'var(--blue-bright)';
+        byId('gyro-state').style.color = gyroColor;
 
         // Gyroscope Direction & Power visual gauge + interactive dial
         const steerVal = sim.state === GAME_STATES.PLAYING ? sim.smoothedSteer : input.steer;
@@ -440,16 +495,13 @@
           dialNeedle.style.background = sim.gyroActive ? '#ffffff' : 'var(--blue-bright)';
         }
 
-        const windSpeed = getWindSpeed(sim);
         byId('wind-fill').style.width = `${(windSpeed / maxWind) * 100}%`;
         byId('wind-value').textContent = String(windSpeed);
         byId('wind-direction').textContent = windSpeed < 2 ? '—' : sim.windDirection < 0 ? '← LEFT' : 'RIGHT →';
         byId('wind-vane').style.transform = `rotate(${windSpeed < 2 ? 0 : sim.windDirection < 0 ? -90 : 90}deg)`;
 
-        const swayCm = Math.abs(sim.cableSway * 1000).toFixed(1);
         byId('sway-value').textContent = `${swayCm} cm`;
 
-        const gustActive = Math.abs(sim.gustForce) > 0.16;
         if (sim.activeJolt) {
           byId('wind-caption').textContent = `${sim.activeJolt.label}! Stabilize platform tilt.`;
         } else if (gustActive) {
