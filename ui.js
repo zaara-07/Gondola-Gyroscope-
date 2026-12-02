@@ -188,14 +188,14 @@
 
         const meta = document.createElement('div');
         meta.className = 'level-card-meta';
+        const focusTag = level.skillFocus ? `${level.skillFocus} • ` : '';
         if (unlocked) {
           const joltCount = (level.jolts && level.jolts.length) || 0;
           const gustCount = (level.gusts && level.gusts.length) || 0;
-          const model = level.platform ? level.platform.modelName : 'MK I SHUTTLE';
-          meta.textContent = `${level.elevation} • ${model} • ${gustCount} GUSTS • ${joltCount} JOLTS`;
+          meta.textContent = `${focusTag}${level.elevation} • ${gustCount} GUSTS • ${joltCount} JOLTS`;
         } else {
           const prevLevel = LEVELS[idx - 1];
-          meta.textContent = `Complete Level ${prevLevel.number} (${prevLevel.name}) to unlock`;
+          meta.textContent = `Complete Level ${prevLevel.number} to unlock • ${level.skillFocus || level.difficulty}`;
         }
 
         left.append(titleRow, meta);

@@ -95,22 +95,26 @@
       id: 'beginner-balance',
       number: 1,
       name: 'Beginner Balance',
+      skillFocus: 'Tutorial & Basic Stabilization',
       elevation: '1,840 M',
-      difficulty: 'LEVEL 1 • EASY',
+      difficulty: 'LEVEL 1 • TUTORIAL',
       duration: 30,
       wind: 0.22,
-      turbulence: 0.09,
+      turbulence: 0.08,
       towers: [0.28, 0.72],
       sag: 0.032,
+      gyroSteerDrainRate: 0.04,
+      gyroDrainRate: 0.18,
+      gyroRechargeRate: 0.28,
       platform: PLATFORM_PRESETS['ridge-runner'],
       gusts: [
-        { at: 0.34, width: 0.05, strength: 0.48 },
-        { at: 0.74, width: 0.05, strength: -0.52 }
+        { at: 0.34, width: 0.052, strength: 0.42, label: 'GENTLE BREEZE' },
+        { at: 0.74, width: 0.052, strength: -0.46, label: 'VALLEY DRAFT' }
       ],
       jolts: [
-        { at: 0.52, impulse: 0.30, label: 'ICE SHEDDING JOLT' }
+        { at: 0.52, impulse: 0.28, label: 'ICE SHEDDING JOLT' }
       ],
-      subtitle: 'Learn cable-sheave gyro steering on a calm alpine climb.',
+      subtitle: 'Tutorial: Rotate gyro (←/→ or A/D) and Boost (Space) to stay level.',
       weather: 'CALM AIR • 1,840 M',
       color: '#7dd3fc',
       palette: {
@@ -132,39 +136,37 @@
       id: 'gravity-rotation',
       number: 2,
       name: 'Gravity Rotation',
+      skillFocus: 'Gravity Changes & Multiple Nodes',
       elevation: '2,410 M',
       difficulty: 'LEVEL 2 • MODERATE',
       duration: 38,
-      wind: 0.46,
-      windVariable: true,
-      turbulence: 0.15,
+      wind: 0.34,
+      turbulence: 0.12,
       towers: [0.18, 0.36, 0.56, 0.74, 0.89],
       sag: 0.036,
-      swaySpeedScale: 1.55,
-      swayAmpScale: 1.35,
-      multiPlatform: true,
+      swaySpeedScale: 1.35,
+      swayAmpScale: 1.18,
       rapidReposition: true,
+      gyroSteerDrainRate: 0.06,
+      gyroDrainRate: 0.24,
+      gyroRechargeRate: 0.24,
       gravitySchedule: [
-        { at: 0.27, step: 1 },
-        { at: 0.54, step: 3 },
-        { at: 0.79, step: 0 }
+        { at: 0.24, step: 1 },
+        { at: 0.52, step: 3 },
+        { at: 0.78, step: 0 }
       ],
       platform: PLATFORM_PRESETS['timber-cruiser'],
       gusts: [
-        { at: 0.21, width: 0.048, strength: -0.72 },
-        { at: 0.45, width: 0.05, strength: 0.82 },
-        { at: 0.69, width: 0.05, strength: -0.84 },
-        { at: 0.86, width: 0.045, strength: 0.72 }
+        { at: 0.38, width: 0.048, strength: -0.55, label: 'NODE CROSS-DRAFT' },
+        { at: 0.67, width: 0.048, strength: 0.58, label: 'SPAN SHIFT DRAFT' }
       ],
       jolts: [
-        { at: 0.15, impulse: 0.38, label: 'NODE ENTRY JOLT' },
-        { at: 0.33, impulse: -0.46, label: 'PENDULUM SWING JOLT' },
-        { at: 0.48, impulse: 0.48, label: 'REPOSITIONING SHOCK' },
-        { at: 0.65, impulse: -0.50, label: 'SHEAVE TORQUE JOLT' },
-        { at: 0.84, impulse: 0.42, label: 'APPROACH CABLE SNAP' }
+        { at: 0.16, impulse: 0.34, label: 'NODE ENTRY JOLT' },
+        { at: 0.45, impulse: -0.38, label: 'GRAVITY PIVOT SHOCK' },
+        { at: 0.72, impulse: 0.38, label: 'SHEAVE NODE JOLT' }
       ],
-      subtitle: 'Multiple nodes, rapid cable sway, and scheduled gravity shifts.',
-      weather: 'VARIABLE SHEAR • 2,410 M',
+      subtitle: 'Adapt to 90° gravity direction shifts across 5 tramway nodes.',
+      weather: 'GRAVITY SHIFTS • 2,410 M',
       color: '#93c5fd',
       palette: {
         skyTop: '#0e1726',
@@ -186,31 +188,35 @@
       number: 3,
       name: 'Windy Mountain Pass',
       theme: 'Windy Mountain Pass',
+      skillFocus: 'Wind Prediction & Crosswind Resistance',
       elevation: '2,890 M',
       difficulty: 'LEVEL 3 • CHALLENGING',
       duration: 42,
-      wind: 0.62,
+      wind: 0.58,
       windVariable: true,
       windProgressive: true,
       windRandomized: true,
       unpredictableWind: true,
       windCoupledSway: true,
-      gustLookahead: 0.068,
-      turbulence: 0.20,
+      gustLookahead: 0.072,
+      turbulence: 0.18,
       towers: [0.20, 0.52, 0.81],
-      sag: 0.044,
+      sag: 0.042,
       multiPlatform: true,
+      gyroSteerDrainRate: 0.08,
+      gyroDrainRate: 0.28,
+      gyroRechargeRate: 0.21,
       platform: PLATFORM_PRESETS['glacier-pod'],
       gusts: [
-        { at: 0.17, width: 0.044, strength: 0.68, label: 'WEST PASS GALE' },
-        { at: 0.36, width: 0.046, strength: -0.78, label: 'EAST RIDGE SQUALL' },
-        { at: 0.56, width: 0.048, strength: 0.88, label: 'CANYON CROSS-GUST' },
-        { at: 0.74, width: 0.046, strength: -0.96, label: 'NORTH SHEAR BLAST' },
-        { at: 0.89, width: 0.044, strength: 1.00, label: 'SUMMIT PASS GUST' }
+        { at: 0.17, width: 0.044, strength: 0.64, label: 'WEST PASS GALE' },
+        { at: 0.36, width: 0.046, strength: -0.74, label: 'EAST RIDGE SQUALL' },
+        { at: 0.56, width: 0.048, strength: 0.82, label: 'CANYON CROSS-GUST' },
+        { at: 0.74, width: 0.046, strength: -0.90, label: 'NORTH SHEAR BLAST' },
+        { at: 0.89, width: 0.044, strength: 0.94, label: 'SUMMIT PASS GUST' }
       ],
       jolts: [
-        { at: 0.29, impulse: 0.42, label: 'PASS TURBULENCE SNAP' },
-        { at: 0.67, impulse: -0.45, label: 'GALE CABLE JOLT' }
+        { at: 0.29, impulse: 0.38, label: 'PASS TURBULENCE SNAP' },
+        { at: 0.67, impulse: -0.42, label: 'GALE CABLE JOLT' }
       ],
       subtitle: 'Progressive mountain pass winds. Predict shifts & earn strong-wind bonus.',
       weather: 'PROGRESSIVE GALES • 2,890 M',
@@ -235,20 +241,20 @@
       number: 4,
       name: 'Triple Cable Junction',
       theme: 'Triple Cable Junction',
+      skillFocus: 'Multi-Platform Control & Energy Management',
       elevation: '3,260 M',
       difficulty: 'LEVEL 4 • HARD',
       duration: 46,
-      wind: 0.56,
-      windVariable: true,
-      turbulence: 0.16,
+      wind: 0.48,
+      turbulence: 0.14,
       towers: [0.22, 0.52, 0.81],
       sag: 0.036,
       triplePlatform: true,
       multiPlatform: true,
       syncToleranceDeg: 32,
-      gyroSteerDrainRate: 0.12,
-      gyroDrainRate: 0.32,
-      gyroRechargeRate: 0.18,
+      gyroSteerDrainRate: 0.13,
+      gyroDrainRate: 0.34,
+      gyroRechargeRate: 0.17,
       platform: PLATFORM_PRESETS['crest-hauler'],
       platformsConfig: [
         {
@@ -263,9 +269,8 @@
           swayAmp: 0.95,
           progressOffset: 0.02,
           jolts: [
-            { at: 0.22, impulse: -0.44, label: 'A: UPPER SHEAVE JOLT' },
-            { at: 0.54, impulse: 0.48, label: 'A: JUNCTION RESONANCE' },
-            { at: 0.81, impulse: -0.46, label: 'A: NORTH WIND SNAP' }
+            { at: 0.22, impulse: -0.40, label: 'A: UPPER SHEAVE JOLT' },
+            { at: 0.56, impulse: 0.44, label: 'A: JUNCTION RESONANCE' }
           ]
         },
         {
@@ -280,9 +285,8 @@
           swayAmp: 1.25,
           progressOffset: 0.06,
           jolts: [
-            { at: 0.31, impulse: 0.46, label: 'B: CENTER SPAN KICK' },
-            { at: 0.62, impulse: -0.50, label: 'B: CROSS-LINE SHOCK' },
-            { at: 0.87, impulse: 0.44, label: 'B: TERMINAL JOLT' }
+            { at: 0.34, impulse: 0.42, label: 'B: CENTER SPAN KICK' },
+            { at: 0.72, impulse: -0.46, label: 'B: CROSS-LINE SHOCK' }
           ]
         },
         {
@@ -297,24 +301,22 @@
           swayAmp: 1.45,
           progressOffset: -0.03,
           jolts: [
-            { at: 0.17, impulse: 0.42, label: 'C: LOWER CABLE SNAP' },
-            { at: 0.45, impulse: -0.49, label: 'C: VALLEY UPDRAFT JOLT' },
-            { at: 0.72, impulse: 0.47, label: 'C: JUNCTION COUNTER-JOLT' }
+            { at: 0.46, impulse: -0.44, label: 'C: VALLEY UPDRAFT JOLT' },
+            { at: 0.84, impulse: 0.42, label: 'C: JUNCTION COUNTER-JOLT' }
           ]
         }
       ],
       gusts: [
-        { at: 0.19, width: 0.045, strength: 0.68, label: 'JUNCTION CROSSWIND' },
-        { at: 0.40, width: 0.045, strength: -0.74, label: 'MID-SPAN SHEAR' },
-        { at: 0.63, width: 0.048, strength: 0.78, label: 'TRIPLE SPAN GALE' },
-        { at: 0.83, width: 0.045, strength: -0.76, label: 'SUMMIT APPROACH GUST' }
+        { at: 0.26, width: 0.045, strength: 0.62, label: 'JUNCTION CROSSWIND' },
+        { at: 0.54, width: 0.046, strength: -0.68, label: 'MID-SPAN SHEAR' },
+        { at: 0.80, width: 0.045, strength: 0.70, label: 'SUMMIT APPROACH GUST' }
       ],
       jolts: [
-        { at: 0.22, impulse: -0.44, label: 'A: UPPER SHEAVE JOLT' },
-        { at: 0.45, impulse: -0.49, label: 'C: VALLEY UPDRAFT JOLT' },
-        { at: 0.62, impulse: -0.50, label: 'B: CROSS-LINE SHOCK' }
+        { at: 0.22, impulse: -0.40, label: 'A: UPPER SHEAVE JOLT' },
+        { at: 0.46, impulse: -0.44, label: 'C: VALLEY UPDRAFT JOLT' },
+        { at: 0.72, impulse: -0.46, label: 'B: CROSS-LINE SHOCK' }
       ],
-      subtitle: 'Switch between Platforms A (1), B (2), and C (3) to keep all three synchronized.',
+      subtitle: 'Switch A/B/C (1/2/3) & manage limited gyro energy across 3 cables.',
       weather: 'TRIPLE CABLE JUNCTION • 3,260 M',
       color: '#fbbf24',
       palette: {
@@ -337,10 +339,11 @@
       number: 5,
       name: 'Summit Storm',
       theme: 'Extreme Mountain Summit',
+      skillFocus: 'All Mechanics Combined (3-Stage Final)',
       elevation: '4,480 M',
       difficulty: 'FINAL • SUMMIT STORM',
       duration: 46,
-      timeLimit: 62,
+      timeLimit: 64,
       finalExam: true,
       summitStorm: true,
       stormStages: [
