@@ -231,6 +231,9 @@
       // Cable-sheave gyroscope stabilization
       gyroCharge: 1,
       gyroActive: false,
+      gyroSteerConsuming: false,
+      gyroAuthorityScale: 1,
+      gyroEnergyState: 'NOMINAL',
       gyroRpm: PHYSICS_CONSTANTS.BASE_GYRO_RPM,
       gyroSpin: 0,
       gyroTorque: 0,
@@ -523,8 +526,9 @@
       ? -Math.sign(unit.angle) * Math.abs(unit.smoothedSteer) * C.GYRO_CORRECTIVE_GAIN * gyroAuthority
       : 0;
 
-    const manualGyroTorque = unit.smoothedSteer * C.GYRO_STEER_TORQUE * gyroAuthority + correctiveAssist;
-    const passiveGyroRestore = -C.GYRO_PASSIVE_RESTORE * gyroAuthority * Math.sin(unit.angle);
+    const authorityScale = sim.gyroAuthorityScale ?? 1;
+    const manualGyroTorque = (unit.smoothedSteer * C.GYRO_STEER_TORQUE * gyroAuthority + correctiveAssist) * authorityScale;
+    const passiveGyroRestore = -C.GYRO_PASSIVE_RESTORE * gyroAuthority * Math.sin(unit.angle) * (0.45 + 0.55 * authorityScale);
     const boostGyroTorque = unitGyroActive
       ? (-C.GYRO_BOOST_RESTORE * Math.sin(unit.angle) - C.GYRO_BOOST_DAMPING * unit.angularVelocity) * gyroAuthority
       : 0;
@@ -633,20 +637,35 @@
       trend: forecastTrend
     };
 
-    // 3. Shared Gyroscope Energy Pool (shared across platforms in Level 4)
-    const drainRate = sim.level.gyroDrainRate ?? 0.42;
-    const rechargeRate = sim.level.gyroRechargeRate ?? 0.15;
+    // 3. Limited Gyroscope Energy Pool (stabilization consumes energy; boost adds extra drain; idle regenerates)
+    const steerEffort = Math.abs(rawSteer);
+    const isSteering = steerEffort >= 0.05;
+    const steerDrainRate = sim.level.gyroSteerDrainRate ?? 0.13;
+    const boostDrainRate = sim.level.gyroDrainRate ?? 0.34;
+    const rechargeRate = sim.level.gyroRechargeRate ?? 0.17;
     sim.gyroActive = wantGyro && sim.gyroCharge > 0.03;
+    sim.gyroSteerConsuming = isSteering && sim.gyroCharge > 0.01;
+
     const targetRpm = sim.gyroActive ? C.BOOST_GYRO_RPM : C.BASE_GYRO_RPM;
     sim.gyroRpm += (targetRpm - sim.gyroRpm) * Math.min(1, dt * 8);
 
     const refStability = sim.triplePlatform ? sim.tripleAvgStability : sim.stabilityPct;
-    if (sim.gyroActive) {
-      sim.gyroCharge = Math.max(0, sim.gyroCharge - dt * drainRate);
+    if (sim.gyroActive || isSteering) {
+      const totalDrain = (isSteering ? steerEffort * steerDrainRate : 0) + (sim.gyroActive ? boostDrainRate : 0);
+      sim.gyroCharge = Math.max(0, sim.gyroCharge - dt * totalDrain);
     } else {
-      const bonusRecharge = refStability > 78 ? 0.08 : 0;
+      const bonusRecharge = refStability > 78 ? 0.06 : 0;
       sim.gyroCharge = Math.min(1, sim.gyroCharge + dt * (rechargeRate + bonusRecharge));
     }
+
+    sim.gyroAuthorityScale = sim.gyroCharge <= 0.02 ? 0.35 : sim.gyroCharge <= 0.14 ? 0.82 : 1;
+    if (sim.gyroCharge <= 0.03) sim.gyroEnergyState = 'DEPLETED';
+    else if (sim.gyroCharge <= 0.15) sim.gyroEnergyState = 'CRITICAL';
+    else if (sim.gyroCharge <= 0.28) sim.gyroEnergyState = 'LOW';
+    else if (sim.gyroActive) sim.gyroEnergyState = 'BOOST';
+    else if (!isSteering && sim.gyroCharge < 0.995) sim.gyroEnergyState = 'RECHARGING';
+    else sim.gyroEnergyState = 'NOMINAL';
+
     sim.gyroSpin += dt * (sim.gyroRpm / 220);
 
     const windCtx = { rawWindForce, gustForce };

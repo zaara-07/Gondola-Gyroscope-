@@ -118,6 +118,7 @@
               <div class="hud-card gyro-hud-card" id="hud-gyro-card">
                 <div class="hud-label"><span>GYRO ENERGY</span><strong id="hud-gyro-value">100%</strong></div>
                 <div class="hud-mini-track"><i id="hud-gyro-fill"></i></div>
+                <span class="hud-gyro-warn" id="hud-gyro-warn" hidden>LOW ENERGY</span>
               </div>
             </div>
 
@@ -329,9 +330,18 @@
               <button type="button" class="steer-button" data-steer="1" aria-label="Rotate gyroscope right clockwise">↻</button>
             </div>
             <div class="panel-platform-switch" id="panel-platform-switch" hidden aria-label="Platform selector">
-              <button type="button" class="plat-pill is-selected" id="panel-plat-0" data-select-platform="0"><kbd>1</kbd> A <strong id="panel-plat-stab-0">100%</strong></button>
-              <button type="button" class="plat-pill" id="panel-plat-1" data-select-platform="1"><kbd>2</kbd> B <strong id="panel-plat-stab-1">100%</strong></button>
-              <button type="button" class="plat-pill" id="panel-plat-2" data-select-platform="2"><kbd>3</kbd> C <strong id="panel-plat-stab-2">100%</strong></button>
+              <button type="button" class="plat-pill is-selected" id="panel-plat-0" data-select-platform="0">
+                <span class="pill-top"><kbd>1</kbd> A <strong id="panel-plat-stab-0">100%</strong></span>
+                <span class="pill-meter"><i id="panel-plat-fill-0"></i></span>
+              </button>
+              <button type="button" class="plat-pill" id="panel-plat-1" data-select-platform="1">
+                <span class="pill-top"><kbd>2</kbd> B <strong id="panel-plat-stab-1">100%</strong></span>
+                <span class="pill-meter"><i id="panel-plat-fill-1"></i></span>
+              </button>
+              <button type="button" class="plat-pill" id="panel-plat-2" data-select-platform="2">
+                <span class="pill-top"><kbd>3</kbd> C <strong id="panel-plat-stab-2">100%</strong></span>
+                <span class="pill-meter"><i id="panel-plat-fill-2"></i></span>
+              </button>
             </div>
             <p>Drag with mouse, tap on mobile, or use <kbd>←</kbd><kbd>→</kbd>/<kbd>A</kbd><kbd>D</kbd> &amp; <kbd>Space</kbd>.</p>
           </div>

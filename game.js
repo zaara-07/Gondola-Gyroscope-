@@ -198,9 +198,6 @@
 
       const showVictoryCard = () => {
         if (sim.state !== GAME_STATES.WON) return;
-        const syncNote = sim.triplePlatform
-          ? ` Synchronized Platforms A/B/C (${sim.syncPct}% final sync).`
-          : '';
         const windBonusNote = sim.windBonusPoints > 0 && !sim.triplePlatform
           ? ` Strong-wind stability earned +${Math.round(sim.windBonusPoints)} bonus pts.`
           : '';
@@ -208,7 +205,9 @@
           visible: true,
           eyebrow: `LEVEL ${sim.level.number} COMPLETE • ${stars} ${stars === 1 ? 'STAR' : 'STARS'}`,
           title: 'Destination<br><span>reached.</span>',
-          copy: `Safely docked at ${sim.level.name} station in ${formatTime(sim.elapsed)} with ${avgStability}% average stability.${syncNote}${windBonusNote}`,
+          copy: sim.triplePlatform
+            ? `Safely docked all 3 platforms (A, B, C) at ${sim.level.name} in ${formatTime(sim.elapsed)} (${avgStability}% avg stability, ${sim.syncPct}% sync).`
+            : `Safely docked at ${sim.level.name} station in ${formatTime(sim.elapsed)} with ${avgStability}% average stability.${windBonusNote}`,
           button: 'Retry',
           showNextLevel: Boolean(nextLevel && ui.isLevelUnlocked(nextLevel.id)),
           unlockText,
@@ -779,6 +778,9 @@
         if (getStability(currentSim) < 34 && timeSec - lastWarnAt > 0.75) {
           lastWarnAt = timeSec;
           playTone(740, 0.07, 'sine', 0.025);
+        } else if (currentSim.gyroCharge <= 0.20 && timeSec - lastWarnAt > 1.25) {
+          lastWarnAt = timeSec;
+          playTone(390, 0.06, 'triangle', 0.022);
         }
       }
     };
@@ -1842,11 +1844,27 @@
           // Platform key/ID sky badge & active selection ring
           const badgeY = cable.y - (isSel ? 22 : 18);
           if (isSel) {
-            ctx.strokeStyle = currentSim.gyroActive ? '#e0f2fe' : '#38bdf8';
-            ctx.lineWidth = 1.6;
+            const lowEnergy = currentSim.state === GAME_STATES.PLAYING && currentSim.gyroCharge <= 0.28;
+            const criticalEnergy = currentSim.gyroCharge <= 0.15;
+            const ringFlash = noMotion || Math.sin(time * 10) > -0.2;
+            ctx.strokeStyle = lowEnergy && ringFlash
+              ? (criticalEnergy ? '#f87171' : '#fbbf24')
+              : currentSim.gyroActive ? '#e0f2fe' : '#38bdf8';
+            ctx.lineWidth = lowEnergy ? 2.0 : 1.6;
             ctx.beginPath();
             ctx.arc(cable.x, cable.y + 16, 26 * scale, 0, Math.PI * 2);
             ctx.stroke();
+
+            if (lowEnergy && ringFlash) {
+              ctx.font = '700 7.5px "DM Mono", monospace';
+              ctx.textAlign = 'center';
+              ctx.fillStyle = criticalEnergy ? '#fecaca' : '#fde68a';
+              ctx.fillText(
+                currentSim.gyroCharge <= 0.03 ? 'GYRO DEPLETED' : `LOW ENERGY ${Math.round(currentSim.gyroCharge * 100)}%`,
+                cable.x,
+                cable.y + 44 * scale
+              );
+            }
           }
           ctx.fillStyle = isSel
             ? 'rgba(14, 116, 144, 0.92)'
@@ -1930,6 +1948,28 @@
         time,
         noMotion
       });
+
+      if (currentSim.state === GAME_STATES.PLAYING && currentSim.gyroCharge <= 0.28) {
+        const criticalEnergy = currentSim.gyroCharge <= 0.15;
+        const flash = noMotion || Math.sin(time * 10) > -0.2;
+        if (flash) {
+          ctx.save();
+          ctx.strokeStyle = criticalEnergy ? 'rgba(248, 113, 113, 0.85)' : 'rgba(251, 191, 36, 0.82)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(cable.x, cable.y + 20, 30 * scale, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.font = '700 8px "DM Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = criticalEnergy ? '#fecaca' : '#fde68a';
+          ctx.fillText(
+            currentSim.gyroCharge <= 0.03 ? '⚡ GYRO DEPLETED' : `⚡ LOW ENERGY ${Math.round(currentSim.gyroCharge * 100)}%`,
+            cable.x,
+            cable.y + 52 * scale
+          );
+          ctx.restore();
+        }
+      }
     }
 
     function drawPointerControlReticle(pointer) {

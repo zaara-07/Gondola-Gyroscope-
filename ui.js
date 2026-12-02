@@ -450,7 +450,20 @@
 
         const stabilityColor = stability > 72 ? 'var(--blue-bright)' : stability > 40 ? 'var(--amber)' : 'var(--danger)';
         const gyroPct = Math.round(sim.gyroCharge * 100);
-        const gyroColor = sim.gyroActive ? '#e0f2fe' : gyroPct < 20 ? 'var(--amber)' : 'var(--blue-bright)';
+        const energyState = sim.gyroEnergyState || 'NOMINAL';
+        const isEnergyDepleted = energyState === 'DEPLETED' || gyroPct <= 3;
+        const isEnergyCritical = !isEnergyDepleted && (energyState === 'CRITICAL' || gyroPct <= 15);
+        const isEnergyLow = !isEnergyDepleted && !isEnergyCritical && (energyState === 'LOW' || gyroPct <= 28);
+        const isEnergyWarning = isEnergyDepleted || isEnergyCritical || isEnergyLow;
+        const gyroColor = isEnergyDepleted || isEnergyCritical
+          ? 'var(--danger)'
+          : isEnergyLow
+            ? 'var(--amber)'
+            : sim.gyroActive
+              ? '#e0f2fe'
+              : energyState === 'RECHARGING'
+                ? '#34d399'
+                : 'var(--blue-bright)';
         const windSpeed = getWindSpeed(sim);
         const swaySigned = Math.max(-1, Math.min(1, sim.cableSway * 160));
         const swayCm = Math.abs(sim.cableSway * 1000).toFixed(1);
@@ -469,7 +482,18 @@
         byId('hud-gyro-value').style.color = gyroColor;
         byId('hud-gyro-fill').style.width = `${gyroPct}%`;
         byId('hud-gyro-fill').style.background = gyroColor;
-        byId('hud-gyro-card').classList.toggle('is-boosting', Boolean(sim.gyroActive));
+        const gyroCard = byId('hud-gyro-card');
+        gyroCard.classList.toggle('is-boosting', Boolean(sim.gyroActive));
+        gyroCard.classList.toggle('is-low', isEnergyLow);
+        gyroCard.classList.toggle('is-critical', isEnergyCritical || isEnergyDepleted);
+        gyroCard.classList.toggle('is-recharging', energyState === 'RECHARGING');
+        const gyroWarnEl = byId('hud-gyro-warn');
+        if (gyroWarnEl) {
+          gyroWarnEl.hidden = !isEnergyWarning;
+          if (isEnergyDepleted) gyroWarnEl.textContent = 'DEPLETED • 35% PWR';
+          else if (isEnergyCritical) gyroWarnEl.textContent = 'CRITICAL ENERGY';
+          else if (isEnergyLow) gyroWarnEl.textContent = 'LOW ENERGY';
+        }
 
         byId('hud-tilt-value').textContent = `${Math.abs(angleDeg).toFixed(1)}°`;
         byId('hud-tilt-value').style.color = stabilityColor;
@@ -597,11 +621,16 @@
 
             const pill = byId(`panel-plat-${i}`);
             const pillStab = byId(`panel-plat-stab-${i}`);
+            const pillFill = byId(`panel-plat-fill-${i}`);
             if (pill && pillStab) {
               pill.classList.toggle('is-selected', isSel);
               pill.classList.toggle('is-danger', pStab < 40);
               pillStab.textContent = `${pStab}%`;
               pillStab.style.color = pColor;
+              if (pillFill) {
+                pillFill.style.width = `${pStab}%`;
+                pillFill.style.background = pColor;
+              }
             }
           }
 
@@ -645,6 +674,8 @@
         } else if (sim.upcomingGust) {
           const dir = sim.upcomingGust.direction < 0 ? 'LEFT ←' : 'RIGHT →';
           objectiveText = `⚠ GUST WARNING: ${sim.upcomingGust.label} (${dir})`;
+        } else if (isEnergyDepleted || isEnergyCritical) {
+          objectiveText = `⚡ GYRO ENERGY ${isEnergyDepleted ? 'DEPLETED' : 'CRITICAL'} (${gyroPct}%) — ease steering to recharge`;
         } else if (sim.progress > 0.85) {
           objectiveText = isTriple
             ? `Dock all 3 synced (Sync ${sim.syncPct}%) at Summit`
@@ -685,7 +716,20 @@
         byId('gyro-percent').textContent = `${gyroPct}%`;
         byId('gyro-fill').style.width = `${gyroPct}%`;
         byId('gyro-fill').style.background = gyroColor;
-        byId('gyro-state').textContent = `${rpmFormatted} RPM`;
+        const gyroBlockEl = document.querySelector('.gyro-block');
+        if (gyroBlockEl) {
+          gyroBlockEl.classList.toggle('is-low', isEnergyLow);
+          gyroBlockEl.classList.toggle('is-critical', isEnergyCritical || isEnergyDepleted);
+        }
+        if (isEnergyDepleted) {
+          byId('gyro-state').textContent = 'DEPLETED • 35% PWR';
+        } else if (isEnergyCritical || isEnergyLow) {
+          byId('gyro-state').textContent = `LOW ENERGY • ${rpmFormatted} RPM`;
+        } else if (energyState === 'RECHARGING') {
+          byId('gyro-state').textContent = `RECHARGING + • ${rpmFormatted} RPM`;
+        } else {
+          byId('gyro-state').textContent = `${rpmFormatted} RPM`;
+        }
         byId('gyro-state').style.color = gyroColor;
 
         // Gyroscope Direction & Power visual gauge + interactive dial
@@ -774,6 +818,13 @@
           gustAlert.classList.add('is-active');
           const gLabel = sim.activeGustLabel ? `${sim.activeGustLabel} ` : 'CROSSWIND GUST ';
           byId('gust-alert-text').textContent = `${gLabel}${sim.gustForce < 0 ? '← LEFT' : 'RIGHT →'}`;
+        } else if (sim.state === GAME_STATES.PLAYING && (isEnergyDepleted || isEnergyCritical)) {
+          gustAlert.hidden = false;
+          gustAlert.classList.add('is-jolt');
+          gustAlert.classList.remove('is-active', 'is-gravity', 'is-warning');
+          byId('gust-alert-text').textContent = isEnergyDepleted
+            ? '⚡ GYRO DEPLETED — RELEASE CONTROLS TO RECHARGE'
+            : `⚡ CRITICAL GYRO ENERGY (${gyroPct}%)`;
         } else if (sim.state === GAME_STATES.PLAYING && sim.upcomingJolt) {
           gustAlert.hidden = false;
           gustAlert.classList.remove('is-active', 'is-jolt', 'is-gravity', 'is-warning');
@@ -785,6 +836,11 @@
           const dir = sim.upcomingGust.direction < 0 ? '← LEFT' : 'RIGHT →';
           const uLabel = sim.upcomingGust.label || 'STRONG GUST';
           byId('gust-alert-text').textContent = `⚠ GUST WARNING: ${uLabel} (${dir})`;
+        } else if (sim.state === GAME_STATES.PLAYING && isEnergyLow) {
+          gustAlert.hidden = false;
+          gustAlert.classList.remove('is-active', 'is-jolt', 'is-gravity');
+          gustAlert.classList.add('is-warning');
+          byId('gust-alert-text').textContent = `⚡ LOW GYRO ENERGY (${gyroPct}%) — CONSERVE BOOST`;
         } else {
           gustAlert.hidden = true;
         }

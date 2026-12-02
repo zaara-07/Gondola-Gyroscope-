@@ -246,8 +246,9 @@
       triplePlatform: true,
       multiPlatform: true,
       syncToleranceDeg: 32,
-      gyroDrainRate: 0.36,
-      gyroRechargeRate: 0.17,
+      gyroSteerDrainRate: 0.12,
+      gyroDrainRate: 0.32,
+      gyroRechargeRate: 0.18,
       platform: PLATFORM_PRESETS['crest-hauler'],
       platformsConfig: [
         {
@@ -345,8 +346,9 @@
       multiPlatform: true,
       rapidReposition: true,
       gravityShiftActions: 5,
-      gyroDrainRate: 0.52,
-      gyroRechargeRate: 0.11,
+      gyroSteerDrainRate: 0.11,
+      gyroDrainRate: 0.42,
+      gyroRechargeRate: 0.15,
       platform: PLATFORM_PRESETS['tempest-gyro'],
       gusts: [
         { at: 0.13, width: 0.045, strength: -0.92 },
