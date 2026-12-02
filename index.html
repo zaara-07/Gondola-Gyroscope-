@@ -171,6 +171,25 @@
                 <strong id="timer-value">00:00</strong>
               </div>
             </div>
+
+            <div class="triple-platform-bar" id="triple-platform-bar" hidden aria-label="Triple platform selection and stability indicators">
+              <button type="button" class="plat-card is-selected" id="plat-btn-0" data-select-platform="0" title="Select Platform A (Key 1)">
+                <div class="plat-head"><kbd>1</kbd><span>PLAT A</span><strong id="plat-stab-0">100%</strong></div>
+                <div class="plat-bar-row"><span class="plat-mini-bar"><i id="plat-fill-0"></i></span><small id="plat-tilt-0">0.0°</small></div>
+              </button>
+              <button type="button" class="plat-card" id="plat-btn-1" data-select-platform="1" title="Select Platform B (Key 2)">
+                <div class="plat-head"><kbd>2</kbd><span>PLAT B</span><strong id="plat-stab-1">100%</strong></div>
+                <div class="plat-bar-row"><span class="plat-mini-bar"><i id="plat-fill-1"></i></span><small id="plat-tilt-1">0.0°</small></div>
+              </button>
+              <button type="button" class="plat-card" id="plat-btn-2" data-select-platform="2" title="Select Platform C (Key 3)">
+                <div class="plat-head"><kbd>3</kbd><span>PLAT C</span><strong id="plat-stab-2">100%</strong></div>
+                <div class="plat-bar-row"><span class="plat-mini-bar"><i id="plat-fill-2"></i></span><small id="plat-tilt-2">0.0°</small></div>
+              </button>
+              <div class="hud-card triple-sync-card" id="triple-sync-card">
+                <div class="hud-label"><span>SYNC</span><strong id="triple-sync-value">100%</strong></div>
+                <div class="hud-mini-track"><i id="triple-sync-fill"></i></div>
+              </div>
+            </div>
           </div>
 
           <div class="center-overlay" id="game-overlay">
@@ -309,6 +328,11 @@
               <button type="button" class="gyro-touch-button" data-gyro="1" aria-label="Activate stabilization boost">BOOST</button>
               <button type="button" class="steer-button" data-steer="1" aria-label="Rotate gyroscope right clockwise">↻</button>
             </div>
+            <div class="panel-platform-switch" id="panel-platform-switch" hidden aria-label="Platform selector">
+              <button type="button" class="plat-pill is-selected" id="panel-plat-0" data-select-platform="0"><kbd>1</kbd> A <strong id="panel-plat-stab-0">100%</strong></button>
+              <button type="button" class="plat-pill" id="panel-plat-1" data-select-platform="1"><kbd>2</kbd> B <strong id="panel-plat-stab-1">100%</strong></button>
+              <button type="button" class="plat-pill" id="panel-plat-2" data-select-platform="2"><kbd>3</kbd> C <strong id="panel-plat-stab-2">100%</strong></button>
+            </div>
             <p>Drag with mouse, tap on mobile, or use <kbd>←</kbd><kbd>→</kbd>/<kbd>A</kbd><kbd>D</kbd> &amp; <kbd>Space</kbd>.</p>
           </div>
 
@@ -367,6 +391,7 @@
               </div>
             </div>
             <div class="howto-shortcuts">
+              <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Switch Platform A/B/C</span>
               <span><kbd>P</kbd> / <kbd>Esc</kbd> Pause</span>
               <span><kbd>R</kbd> Restart Route</span>
               <span><kbd>Enter</kbd> Launch / Retry</span>

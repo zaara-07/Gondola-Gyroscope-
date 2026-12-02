@@ -233,30 +233,88 @@
     {
       id: 'multi-platform-sync',
       number: 4,
-      name: 'Multi-Platform Synchronization',
+      name: 'Triple Cable Junction',
+      theme: 'Triple Cable Junction',
       elevation: '3,260 M',
       difficulty: 'LEVEL 4 • HARD',
-      duration: 44,
-      wind: 0.64,
-      turbulence: 0.19,
+      duration: 46,
+      wind: 0.56,
+      windVariable: true,
+      turbulence: 0.16,
       towers: [0.22, 0.52, 0.81],
-      sag: 0.038,
+      sag: 0.036,
+      triplePlatform: true,
       multiPlatform: true,
+      syncToleranceDeg: 32,
+      gyroDrainRate: 0.36,
+      gyroRechargeRate: 0.17,
       platform: PLATFORM_PRESETS['crest-hauler'],
+      platformsConfig: [
+        {
+          id: 'A',
+          label: 'Platform A',
+          keyHint: '1',
+          presetId: 'crest-hauler',
+          cableOffsetY: -0.115,
+          towers: [0.20, 0.50, 0.80],
+          sag: 0.032,
+          swayFreq: 1.0,
+          swayAmp: 0.95,
+          progressOffset: 0.02,
+          jolts: [
+            { at: 0.22, impulse: -0.44, label: 'A: UPPER SHEAVE JOLT' },
+            { at: 0.54, impulse: 0.48, label: 'A: JUNCTION RESONANCE' },
+            { at: 0.81, impulse: -0.46, label: 'A: NORTH WIND SNAP' }
+          ]
+        },
+        {
+          id: 'B',
+          label: 'Platform B',
+          keyHint: '2',
+          presetId: 'glacier-pod',
+          cableOffsetY: -0.045,
+          towers: [0.27, 0.56, 0.84],
+          sag: 0.041,
+          swayFreq: 1.38,
+          swayAmp: 1.25,
+          progressOffset: 0.06,
+          jolts: [
+            { at: 0.31, impulse: 0.46, label: 'B: CENTER SPAN KICK' },
+            { at: 0.62, impulse: -0.50, label: 'B: CROSS-LINE SHOCK' },
+            { at: 0.87, impulse: 0.44, label: 'B: TERMINAL JOLT' }
+          ]
+        },
+        {
+          id: 'C',
+          label: 'Platform C',
+          keyHint: '3',
+          presetId: 'timber-cruiser',
+          cableOffsetY: 0.025,
+          towers: [0.15, 0.44, 0.74],
+          sag: 0.048,
+          swayFreq: 0.82,
+          swayAmp: 1.45,
+          progressOffset: -0.03,
+          jolts: [
+            { at: 0.17, impulse: 0.42, label: 'C: LOWER CABLE SNAP' },
+            { at: 0.45, impulse: -0.49, label: 'C: VALLEY UPDRAFT JOLT' },
+            { at: 0.72, impulse: 0.47, label: 'C: JUNCTION COUNTER-JOLT' }
+          ]
+        }
+      ],
       gusts: [
-        { at: 0.16, width: 0.045, strength: 0.92 },
-        { at: 0.36, width: 0.045, strength: -1.00 },
-        { at: 0.58, width: 0.048, strength: 0.98 },
-        { at: 0.77, width: 0.045, strength: -1.04 },
-        { at: 0.90, width: 0.042, strength: 0.84 }
+        { at: 0.19, width: 0.045, strength: 0.68, label: 'JUNCTION CROSSWIND' },
+        { at: 0.40, width: 0.045, strength: -0.74, label: 'MID-SPAN SHEAR' },
+        { at: 0.63, width: 0.048, strength: 0.78, label: 'TRIPLE SPAN GALE' },
+        { at: 0.83, width: 0.045, strength: -0.76, label: 'SUMMIT APPROACH GUST' }
       ],
       jolts: [
-        { at: 0.27, impulse: -0.58, label: 'DUAL-SPAN RESONANCE' },
-        { at: 0.47, impulse: 0.60, label: 'COUNTER-CAR WAKE' },
-        { at: 0.68, impulse: -0.62, label: 'SYNCHRONIZED CABLE JOLT' }
+        { at: 0.22, impulse: -0.44, label: 'A: UPPER SHEAVE JOLT' },
+        { at: 0.45, impulse: -0.49, label: 'C: VALLEY UPDRAFT JOLT' },
+        { at: 0.62, impulse: -0.50, label: 'B: CROSS-LINE SHOCK' }
       ],
-      subtitle: 'Hold balance in sync with the paired counter-haul tramway.',
-      weather: 'DUAL SPAN • 3,260 M',
+      subtitle: 'Switch between Platforms A (1), B (2), and C (3) to keep all three synchronized.',
+      weather: 'TRIPLE CABLE JUNCTION • 3,260 M',
       color: '#fbbf24',
       palette: {
         skyTop: '#111827',

@@ -4,6 +4,7 @@
  *   - ArrowLeft / A : Rotate gyroscope left (counterclockwise stabilization)
  *   - ArrowRight / D: Rotate gyroscope right (clockwise stabilization)
  *   - Space         : Activate stabilization boost
+ *   - 1 / 2 / 3     : Select Platform A, B, or C (multi-platform junction)
  *   - Mouse / Touch : Drag or click on Canvas or Gyro Dial; right-click for boost
  *   - Mobile        : Multi-touch steer & boost buttons + canvas touch drag
  */
@@ -18,7 +19,16 @@
     const handlers = typeof options === 'function' ? { onPause: options } : options;
     const pressed = new Set();
     let actionSeq = 0;
+    let selectedPlatform = 0;
     const stabilizationKeys = new Set(['arrowleft', 'arrowright', 'a', 'd', 'space']);
+
+    function setSelectedPlatform(index) {
+      const next = clamp(Number(index) || 0, 0, 2);
+      if (next !== selectedPlatform) {
+        selectedPlatform = next;
+        handlers.onSelectPlatform && handlers.onSelectPlatform(selectedPlatform);
+      }
+    }
 
     // Multi-touch button tracking keyed by pointerId so steer + boost work simultaneously
     const activeSteerPointers = new Map();
@@ -63,6 +73,10 @@
       if (event.key === 'Enter' && handlers.onOverlayAction && handlers.onOverlayAction()) {
         return;
       }
+      if (key === '1' || key === '2' || key === '3') {
+        setSelectedPlatform(Number(key) - 1);
+        return;
+      }
 
       const normalized = event.code === 'Space' ? 'space' : key;
       if (stabilizationKeys.has(normalized) && !pressed.has(normalized)) {
@@ -98,6 +112,19 @@
     window.addEventListener('blur', clearAllInputs);
 
     const cleanupFns = [];
+
+    // Touch / Pointer Platform Selection Buttons (1: A, 2: B, 3: C)
+    document.querySelectorAll('[data-select-platform]').forEach((button) => {
+      const idx = Number(button.dataset.selectPlatform);
+      const onSelect = (event) => {
+        event.preventDefault();
+        setSelectedPlatform(idx);
+      };
+      button.addEventListener('pointerdown', onSelect);
+      cleanupFns.push(() => {
+        button.removeEventListener('pointerdown', onSelect);
+      });
+    });
 
     // Touch / Pointer Steer Buttons (multi-touch safe)
     document.querySelectorAll('[data-steer]').forEach((button) => {
@@ -264,6 +291,10 @@
     return {
       getSteer,
       isGyroPressed,
+      setSelectedPlatform,
+      getSelectedPlatform() {
+        return selectedPlatform;
+      },
       getPointerState() {
         if (!dragState.active || dragState.source !== 'canvas') return null;
         return {
@@ -279,7 +310,8 @@
         return {
           steer: getSteer(),
           gyro: isGyroPressed(),
-          actionSeq
+          actionSeq,
+          selectedPlatform
         };
       },
       destroy() {

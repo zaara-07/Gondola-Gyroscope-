@@ -65,6 +65,11 @@
     onEscape: () => ui.closeModal(),
     onPause: togglePause,
     onRestart: restartRun,
+    onSelectPlatform: () => {
+      if (sim.triplePlatform && sim.state === GAME_STATES.PLAYING) {
+        sound.playPylonClick();
+      }
+    },
     onOverlayAction: () => {
       if (!ui.isOverlayVisible()) return false;
       startRun();
@@ -97,6 +102,7 @@
     const requested = getLevel(levelId);
     const target = ui.isLevelUnlocked(requested.id) ? requested : getLevel('beginner-balance');
     const seq = controls.getInput().actionSeq || 0;
+    controls.setSelectedPlatform(0);
     sim = createSimulation(target, GAME_STATES.READY, seq);
     transitionState(sim, GAME_STATES.PLAYING);
     endStateHandled = false;
@@ -139,6 +145,7 @@
     const target = ui.isLevelUnlocked(requested.id) ? requested : getLevel('beginner-balance');
     const wasHome = sim.state === GAME_STATES.HOME;
     const seq = controls.getInput().actionSeq || 0;
+    controls.setSelectedPlatform(0);
     sim = createSimulation(target, wasHome ? GAME_STATES.HOME : GAME_STATES.READY, seq);
     endStateHandled = false;
     renderer.resetParticles();
@@ -191,14 +198,17 @@
 
       const showVictoryCard = () => {
         if (sim.state !== GAME_STATES.WON) return;
-        const windBonusNote = sim.windBonusPoints > 0
+        const syncNote = sim.triplePlatform
+          ? ` Synchronized Platforms A/B/C (${sim.syncPct}% final sync).`
+          : '';
+        const windBonusNote = sim.windBonusPoints > 0 && !sim.triplePlatform
           ? ` Strong-wind stability earned +${Math.round(sim.windBonusPoints)} bonus pts.`
           : '';
         ui.setOverlay({
           visible: true,
           eyebrow: `LEVEL ${sim.level.number} COMPLETE • ${stars} ${stars === 1 ? 'STAR' : 'STARS'}`,
           title: 'Destination<br><span>reached.</span>',
-          copy: `Safely docked at ${sim.level.name} station in ${formatTime(sim.elapsed)} with ${avgStability}% average stability.${windBonusNote}`,
+          copy: `Safely docked at ${sim.level.name} station in ${formatTime(sim.elapsed)} with ${avgStability}% average stability.${syncNote}${windBonusNote}`,
           button: 'Retry',
           showNextLevel: Boolean(nextLevel && ui.isLevelUnlocked(nextLevel.id)),
           unlockText,
@@ -1013,18 +1023,22 @@
 
     let celebrationParticles = [];
 
-    function cablePoint(w, h, progress, currentSim) {
+    function cablePoint(w, h, progress, currentSim, slot = null) {
       const level = currentSim.level;
+      const towers = slot ? slot.towers : level.towers;
+      const sag = slot ? slot.sag : level.sag;
+      const sway = slot ? slot.cableSway : currentSim.cableSway;
+      const yShift = slot ? (slot.cableOffsetY || 0) * h : 0;
       const x = w * (0.08 + 0.84 * progress);
-      const linearY = h * (0.74 - 0.4 * progress);
-      const swayOffset = getCableOffset(progress, level.towers, level.sag, currentSim.cableSway) * h;
+      const linearY = h * (0.74 - 0.4 * progress) + yShift;
+      const swayOffset = getCableOffset(progress, towers, sag, sway) * h;
       return { x, y: linearY + swayOffset };
     }
 
-    function cableSlopeAngle(w, h, progress, currentSim) {
+    function cableSlopeAngle(w, h, progress, currentSim, slot = null) {
       const eps = 0.004;
-      const p0 = cablePoint(w, h, Math.max(0, progress - eps), currentSim);
-      const p1 = cablePoint(w, h, Math.min(1, progress + eps), currentSim);
+      const p0 = cablePoint(w, h, Math.max(0, progress - eps), currentSim, slot);
+      const p1 = cablePoint(w, h, Math.min(1, progress + eps), currentSim, slot);
       return Math.atan2(p1.y - p0.y, p1.x - p0.x);
     }
 
@@ -1298,7 +1312,9 @@
 
       // Detailed Cable Support Towers
       (level.towers || [0.25, 0.75]).forEach((at, idx) => {
-        const top = cablePoint(w, h, at, currentSim);
+        const top = currentSim.triplePlatform && currentSim.platforms && currentSim.platforms[0]
+          ? cablePoint(w, h, at, currentSim, currentSim.platforms[0])
+          : cablePoint(w, h, at, currentSim);
         const groundY = Math.max(top.y + 46, terrainY(w, h, top.x) + 10);
 
         // Concrete footing pier
@@ -1499,28 +1515,65 @@
         }
       }
 
-      // Primary track cable (metallic highlight + live harmonic sway)
+      // Primary track cable(s) + secondary haulage cables
       const segments = 72;
-      ctx.lineWidth = 2.6;
-      ctx.strokeStyle = 'rgba(226, 238, 250, 0.9)';
-      ctx.beginPath();
-      for (let i = 0; i <= segments; i++) {
-        const p = cablePoint(w, h, i / segments, currentSim);
-        if (i === 0) ctx.moveTo(p.x, p.y);
-        else ctx.lineTo(p.x, p.y);
-      }
-      ctx.stroke();
+      if (currentSim.triplePlatform && currentSim.platforms && currentSim.platforms.length === 3) {
+        // Vertical junction truss ties at departure & summit anchors
+        [0, 1].forEach((anchorP) => {
+          const topP = cablePoint(w, h, anchorP, currentSim, currentSim.platforms[0]);
+          const botP = cablePoint(w, h, anchorP, currentSim, currentSim.platforms[2]);
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.42)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(topP.x, topP.y);
+          ctx.lineTo(botP.x, botP.y);
+          ctx.stroke();
+        });
 
-      // Secondary haulage cable
-      ctx.lineWidth = 1.2;
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
-      ctx.beginPath();
-      for (let i = 0; i <= segments; i++) {
-        const p = cablePoint(w, h, i / segments, currentSim);
-        if (i === 0) ctx.moveTo(p.x, p.y + 4.5);
-        else ctx.lineTo(p.x, p.y + 4.5);
+        currentSim.platforms.forEach((slot, idx) => {
+          const isSel = idx === currentSim.activePlatformIndex;
+          ctx.lineWidth = isSel ? 2.6 : 1.7;
+          ctx.strokeStyle = isSel ? 'rgba(186, 230, 253, 0.96)' : 'rgba(148, 178, 208, 0.56)';
+          ctx.beginPath();
+          for (let i = 0; i <= segments; i++) {
+            const p = cablePoint(w, h, i / segments, currentSim, slot);
+            if (i === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.stroke();
+
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = isSel ? 'rgba(148, 190, 232, 0.5)' : 'rgba(100, 128, 156, 0.34)';
+          ctx.beginPath();
+          for (let i = 0; i <= segments; i++) {
+            const p = cablePoint(w, h, i / segments, currentSim, slot);
+            if (i === 0) ctx.moveTo(p.x, p.y + 4);
+            else ctx.lineTo(p.x, p.y + 4);
+          }
+          ctx.stroke();
+        });
+      } else {
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = 'rgba(226, 238, 250, 0.9)';
+        ctx.beginPath();
+        for (let i = 0; i <= segments; i++) {
+          const p = cablePoint(w, h, i / segments, currentSim);
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.stroke();
+
+        // Secondary haulage cable
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.beginPath();
+        for (let i = 0; i <= segments; i++) {
+          const p = cablePoint(w, h, i / segments, currentSim);
+          if (i === 0) ctx.moveTo(p.x, p.y + 4.5);
+          else ctx.lineTo(p.x, p.y + 4.5);
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
     }
 
     function drawHazards(w, h, currentSim, time) {
@@ -1559,25 +1612,56 @@
         }
       });
 
-      (currentSim.level.jolts || []).forEach((jolt, idx) => {
-        const triggered = currentSim.triggeredJolts.has(idx);
-        const point = cablePoint(w, h, jolt.at, currentSim);
-        const dist = jolt.at - currentSim.progress;
-        const isUpcoming = !triggered && dist > 0 && dist < 0.12;
-        const y = point.y - 14;
+      if (currentSim.triplePlatform && currentSim.platforms && currentSim.platforms.length === 3) {
+        currentSim.platforms.forEach((slot) => {
+          (slot.jolts || []).forEach((jolt, idx) => {
+            const triggered = slot.triggeredJolts.has(idx);
+            const point = cablePoint(w, h, jolt.at, currentSim, slot);
+            const dist = jolt.at - slot.progress;
+            const isUpcoming = !triggered && dist > 0 && dist < 0.12;
+            const y = point.y - 12;
 
-        ctx.save();
-        ctx.translate(point.x, y);
-        ctx.rotate(Math.PI / 4);
-        ctx.fillStyle = triggered
-          ? 'rgba(248, 113, 113, 0.22)'
-          : isUpcoming
-            ? 'rgba(248, 113, 113, 0.98)'
-            : 'rgba(248, 113, 113, 0.68)';
-        const size = isUpcoming ? 6 : 4.4;
-        ctx.fillRect(-size / 2, -size / 2, size, size);
-        ctx.restore();
-      });
+            ctx.save();
+            ctx.translate(point.x, y);
+            ctx.rotate(Math.PI / 4);
+            ctx.fillStyle = triggered
+              ? 'rgba(248, 113, 113, 0.2)'
+              : isUpcoming
+                ? 'rgba(248, 113, 113, 0.98)'
+                : 'rgba(248, 113, 113, 0.68)';
+            const size = isUpcoming ? 6 : 4.2;
+            ctx.fillRect(-size / 2, -size / 2, size, size);
+            ctx.restore();
+
+            if (!triggered) {
+              ctx.font = '700 7.5px "DM Mono", monospace';
+              ctx.textAlign = 'center';
+              ctx.fillStyle = isUpcoming ? '#fecaca' : 'rgba(252, 165, 165, 0.72)';
+              ctx.fillText(slot.id, point.x, y - 7);
+            }
+          });
+        });
+      } else {
+        (currentSim.level.jolts || []).forEach((jolt, idx) => {
+          const triggered = currentSim.triggeredJolts.has(idx);
+          const point = cablePoint(w, h, jolt.at, currentSim);
+          const dist = jolt.at - currentSim.progress;
+          const isUpcoming = !triggered && dist > 0 && dist < 0.12;
+          const y = point.y - 14;
+
+          ctx.save();
+          ctx.translate(point.x, y);
+          ctx.rotate(Math.PI / 4);
+          ctx.fillStyle = triggered
+            ? 'rgba(248, 113, 113, 0.22)'
+            : isUpcoming
+              ? 'rgba(248, 113, 113, 0.98)'
+              : 'rgba(248, 113, 113, 0.68)';
+          const size = isUpcoming ? 6 : 4.4;
+          ctx.fillRect(-size / 2, -size / 2, size, size);
+          ctx.restore();
+        });
+      }
 
       // Scheduled Gravity Rotation Nodes along route
       (currentSim.level.gravitySchedule || []).forEach((evt, idx) => {
@@ -1699,6 +1783,91 @@
     function drawTramway(w, h, currentSim, time) {
       const settings = getSettings();
       const scale = Math.max(0.85, Math.min(1.12, Math.min(w / 760, h / 500)));
+
+      if (currentSim.triplePlatform && currentSim.platforms && currentSim.platforms.length === 3) {
+        const points = currentSim.platforms.map((slot) => cablePoint(w, h, slot.progress, currentSim, slot));
+        const syncColor = (currentSim.syncPct ?? 100) >= 70
+          ? 'rgba(52, 211, 153, 0.45)'
+          : (currentSim.syncPct ?? 100) >= 40
+            ? 'rgba(251, 191, 36, 0.55)'
+            : 'rgba(248, 113, 113, 0.65)';
+
+        // Interconnected junction synchronization linkage lines (A - B - C)
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = syncColor;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y + 18);
+        ctx.lineTo(points[1].x, points[1].y + 18);
+        ctx.lineTo(points[2].x, points[2].y + 18);
+        ctx.stroke();
+        ctx.restore();
+
+        // Draw unselected platforms first, then active platform on top
+        const order = [0, 1, 2].sort((a, b) => (a === currentSim.activePlatformIndex ? 1 : b === currentSim.activePlatformIndex ? -1 : a - b));
+        order.forEach((idx) => {
+          const slot = currentSim.platforms[idx];
+          const isSel = idx === currentSim.activePlatformIndex;
+          const cable = points[idx];
+          const slopeAngle = cableSlopeAngle(w, h, slot.progress, currentSim, slot);
+          const stab = slot.stabilityPct;
+          const microSway = currentSim.state === GAME_STATES.PLAYING && !noMotion ? Math.sin(time * 2.1 + idx) * 0.004 : 0;
+
+          ctx.save();
+          if (!isSel) ctx.globalAlpha = 0.88;
+          drawTramwayPlatformSprite(ctx, {
+            pivotX: cable.x,
+            pivotY: cable.y + 1,
+            slopeAngle,
+            tilt: slot.angle + microSway,
+            spec: slot.platform.spec,
+            scale: scale * (isSel ? 0.84 : 0.75),
+            sheaveSpin: slot.platform.sheaveSpin,
+            gyroSpin: currentSim.gyroSpin,
+            gimbalTilt: slot.platform.gimbalTilt,
+            steerInput: slot.smoothedSteer || 0,
+            gyroActive: isSel && currentSim.gyroActive,
+            stability: stab,
+            suspensionLoad: slot.platform.suspensionLoad,
+            showWarningBeacon: currentSim.state === GAME_STATES.PLAYING,
+            showGravityLine: isSel && settings.gravityGuide,
+            gravityAngle: currentSim.gravityVisualAngle || 0,
+            gravityShiftFlash: currentSim.gravityShiftBannerTimer > 0,
+            joltProgress: slot.activeJolt ? Math.max(0, 1 - slot.activeJolt.timer / 1.35) : null,
+            time,
+            noMotion
+          });
+
+          // Platform key/ID sky badge & active selection ring
+          const badgeY = cable.y - (isSel ? 22 : 18);
+          if (isSel) {
+            ctx.strokeStyle = currentSim.gyroActive ? '#e0f2fe' : '#38bdf8';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(cable.x, cable.y + 16, 26 * scale, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.fillStyle = isSel
+            ? 'rgba(14, 116, 144, 0.92)'
+            : stab < 45
+              ? 'rgba(153, 27, 27, 0.9)'
+              : 'rgba(15, 23, 42, 0.84)';
+          ctx.strokeStyle = isSel ? '#7dd3fc' : stab < 45 ? '#f87171' : 'rgba(148, 190, 232, 0.45)';
+          ctx.lineWidth = 1;
+          drawRoundedRect(ctx, cable.x - 20, badgeY - 9, 40, 15, 4);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.font = '700 8.5px "DM Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillText(`${slot.keyHint}:${slot.id} ${stab}%`, cable.x, badgeY - 1.2);
+          ctx.restore();
+        });
+        return;
+      }
 
       // Companion tramway platform (experiences different wind forces via its own windExposure)
       if (currentSim.level.multiPlatform) {

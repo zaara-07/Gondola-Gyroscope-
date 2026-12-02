@@ -556,6 +556,70 @@
         }
         byId('timer-value').textContent = formatTime(sim.elapsed);
 
+        // Triple Cable Junction HUD & All-Three Platform Stability Indicators
+        const tripleBar = byId('triple-platform-bar');
+        const panelPlatSwitch = byId('panel-platform-switch');
+        const isTriple = Boolean(sim.triplePlatform && sim.platforms && sim.platforms.length === 3);
+        if (tripleBar) tripleBar.hidden = !isTriple;
+        if (panelPlatSwitch) panelPlatSwitch.hidden = !isTriple;
+
+        let dangerPlatform = null;
+        let activeJoltPlatform = null;
+        if (isTriple) {
+          for (let i = 0; i < 3; i++) {
+            const p = sim.platforms[i];
+            const isSel = i === sim.activePlatformIndex;
+            const pStab = p.stabilityPct;
+            const pDeg = Math.abs((p.angle * 180) / Math.PI);
+            const pColor = pStab > 72 ? 'var(--blue-bright)' : pStab > 40 ? 'var(--amber)' : 'var(--danger)';
+
+            if (pStab < 45 && (!dangerPlatform || pStab < dangerPlatform.stabilityPct)) {
+              dangerPlatform = p;
+            }
+            if (p.activeJolt && !isSel && !activeJoltPlatform) {
+              activeJoltPlatform = p;
+            }
+
+            const card = byId(`plat-btn-${i}`);
+            const stabEl = byId(`plat-stab-${i}`);
+            const fillEl = byId(`plat-fill-${i}`);
+            const tiltEl = byId(`plat-tilt-${i}`);
+            if (card && stabEl && fillEl && tiltEl) {
+              card.classList.toggle('is-selected', isSel);
+              card.classList.toggle('is-danger', pStab < 40);
+              card.classList.toggle('is-warning', pStab >= 40 && (pStab < 65 || Boolean(p.activeJolt)));
+              stabEl.textContent = `${pStab}%`;
+              stabEl.style.color = pColor;
+              fillEl.style.width = `${pStab}%`;
+              fillEl.style.background = pColor;
+              tiltEl.textContent = `${pDeg.toFixed(1)}°`;
+            }
+
+            const pill = byId(`panel-plat-${i}`);
+            const pillStab = byId(`panel-plat-stab-${i}`);
+            if (pill && pillStab) {
+              pill.classList.toggle('is-selected', isSel);
+              pill.classList.toggle('is-danger', pStab < 40);
+              pillStab.textContent = `${pStab}%`;
+              pillStab.style.color = pColor;
+            }
+          }
+
+          const syncVal = byId('triple-sync-value');
+          const syncFill = byId('triple-sync-fill');
+          const syncCard = byId('triple-sync-card');
+          const syncPct = sim.syncPct ?? 100;
+          const syncColor = syncPct >= 70 ? '#34d399' : syncPct >= 40 ? 'var(--amber)' : 'var(--danger)';
+          if (syncVal && syncFill && syncCard) {
+            syncVal.textContent = `${syncPct}%`;
+            syncVal.style.color = syncColor;
+            syncFill.style.width = `${syncPct}%`;
+            syncFill.style.background = syncColor;
+            syncCard.classList.toggle('is-warning', syncPct < 45);
+            syncCard.classList.toggle('is-synced', Boolean(sim.syncBonusActive));
+          }
+        }
+
         // Dynamic Current Objective HUD readout
         let objectiveText = `Reach ${sim.level.name} Summit (${Math.round(sim.progress * 100)}%)`;
         if (sim.state === GAME_STATES.READY) {
@@ -582,9 +646,22 @@
           const dir = sim.upcomingGust.direction < 0 ? 'LEFT ←' : 'RIGHT →';
           objectiveText = `⚠ GUST WARNING: ${sim.upcomingGust.label} (${dir})`;
         } else if (sim.progress > 0.85) {
-          objectiveText = 'Final approach — hold level for Summit Docking';
+          objectiveText = isTriple
+            ? `Dock all 3 synced (Sync ${sim.syncPct}%) at Summit`
+            : 'Final approach — hold level for Summit Docking';
+        } else if (isTriple && dangerPlatform && dangerPlatform !== sim.platforms[sim.activePlatformIndex]) {
+          objectiveText = `Press ${dangerPlatform.keyHint} — stabilize Platform ${dangerPlatform.id} (${dangerPlatform.stabilityPct}%)!`;
+        } else if (isTriple && activeJoltPlatform) {
+          objectiveText = `Press ${activeJoltPlatform.keyHint} — Platform ${activeJoltPlatform.id} hit by jolt!`;
+        } else if (isTriple && (sim.syncPct ?? 100) < 45) {
+          objectiveText = `Sync warning (${sim.syncPct}%) — align Platforms A/B/C (1/2/3)`;
         } else if (stability < 45) {
-          objectiveText = 'Recover platform balance toward stable center';
+          objectiveText = isTriple
+            ? `Stabilize Platform ${sim.platforms[sim.activePlatformIndex].id} toward level`
+            : 'Recover platform balance toward stable center';
+        } else if (isTriple) {
+          const activeP = sim.platforms[sim.activePlatformIndex];
+          objectiveText = `Controlling ${activeP.label} [${activeP.keyHint}] • Sync ${sim.syncPct}%`;
         } else if (shiftInterval > 0) {
           objectiveText = `Adapt to ${gravLabel} (${gravDeg}°) gravity • ${sim.actionsUntilShift} acts to shift`;
         }
@@ -664,6 +741,9 @@
           byId('wind-caption').textContent = `${sim.activeJolt.label}! Stabilize platform tilt.`;
         } else if (bonusActive) {
           byId('wind-caption').textContent = `STRONG-WIND MASTERY! +110 pts/s & boosted gyro recharge.`;
+        } else if (isTriple) {
+          const activeP = sim.platforms[sim.activePlatformIndex];
+          byId('wind-caption').textContent = `Controlling ${activeP.label} (Key ${activeP.keyHint}) • Shared Gyro • Sync ${sim.syncPct}%`;
         } else if (gustActive) {
           byId('wind-caption').textContent = `CROSSWIND GUST ${sim.gustForce < 0 ? 'LEFT' : 'RIGHT'}! Counter-steer ${sim.gustForce < 0 ? 'RIGHT →' : '← LEFT'}.`;
         } else {
