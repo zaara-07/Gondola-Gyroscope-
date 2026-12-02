@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0b1722">
-    <meta name="description" content="Ride the alpine cable and master shifting mountain winds in GyroCable: Mountain Stabilization Challenge.">
+    <meta name="description" content="2D side-view mountain aerial tramway simulation. Stabilize tilting tramway platforms using a cable-sheave gyroscope.">
     <title>GyroCable: Mountain Stabilization Challenge</title>
     <link rel="icon" href="assets/gyro-mark.svg" type="image/svg+xml">
     <link rel="stylesheet" href="style.css">
@@ -16,13 +16,13 @@
           <img src="assets/gyro-mark.svg" alt="" width="34" height="34">
           <span>GYRO<span class="brand-accent">CABLE</span></span>
         </a>
-        <div class="topbar-meta"><span class="live-dot"></span> ALPINE FLIGHT DECK</div>
+        <div class="topbar-meta"><span class="live-dot"></span> AERIAL TRAMWAY GYRO DECK</div>
         <button class="icon-button" id="sound-toggle" type="button" aria-pressed="true" aria-label="Turn sound off" title="Toggle sound effects">♫</button>
       </header>
 
-      <section class="game-layout" aria-label="GyroCable game">
+      <section class="game-layout" aria-label="GyroCable tramway simulation">
         <div class="game-stage">
-          <canvas id="game-canvas" aria-label="Cable car crossing the mountain. Use Left and Right arrows or A and D to counter-steer, and Space to engage the Gyro Stabilizer."></canvas>
+          <canvas id="game-canvas" aria-label="Side-view mountain aerial tramway crossing a swaying cable. Use Left and Right arrows or A and D to steer the cable-sheave gyroscope, and Space to spin up gyro damping."></canvas>
 
           <div class="stage-topline">
             <div class="level-chip">
@@ -38,22 +38,26 @@
 
           <div class="hud-row">
             <div class="hud-card progress-card">
-              <div class="hud-label"><span>ROUTE PROGRESS</span><strong id="progress-value">0%</strong></div>
+              <div class="hud-label"><span>CABLE PROGRESS</span><strong id="progress-value">0%</strong></div>
               <div class="progress-track"><div id="progress-fill"></div></div>
             </div>
 
             <div class="gust-alert" id="gust-alert" hidden aria-live="polite">
               <span class="gust-pulse"></span>
-              <span id="gust-alert-text">INCOMING GUST</span>
+              <span id="gust-alert-text">CROSSWIND GUST</span>
             </div>
 
             <div class="hud-metrics">
+              <div class="hud-card stability-hud-card">
+                <span class="hud-label">STABILITY</span>
+                <strong id="hud-stability-value">100%</strong>
+              </div>
               <div class="hud-card score-card">
                 <span class="hud-label">SCORE</span>
                 <strong id="score-value">0</strong>
               </div>
               <div class="hud-card timer-card">
-                <span class="hud-label">FLIGHT TIME</span>
+                <span class="hud-label">TIME</span>
                 <strong id="timer-value">00:00</strong>
               </div>
             </div>
@@ -61,12 +65,12 @@
 
           <div class="center-overlay" id="game-overlay">
             <div class="overlay-card">
-              <span class="eyebrow" id="overlay-eyebrow">MOUNTAIN STABILIZATION CHALLENGE</span>
-              <h1 id="overlay-title">Find your<br><span>balance.</span></h1>
-              <p id="overlay-copy">Keep the cabin steady as you ride the cable through shifting alpine winds.</p>
+              <span class="eyebrow" id="overlay-eyebrow">AERIAL TRAMWAY SIMULATION</span>
+              <h1 id="overlay-title">Stabilize the<br><span>tramway.</span></h1>
+              <p id="overlay-copy">Counter crosswinds, cable sway, and external jolts using the cable-sheave gyroscope to reach the summit.</p>
 
               <div class="overlay-stats" id="overlay-stats" hidden>
-                <div class="stars-row" id="overlay-stars" aria-label="Flight rating"></div>
+                <div class="stars-row" id="overlay-stars" aria-label="Tramway rating"></div>
                 <div class="stats-grid">
                   <div><span>AVG STABILITY</span><strong id="stat-stability">100%</strong></div>
                   <div><span>PEAK TILT</span><strong id="stat-tilt">0.0°</strong></div>
@@ -77,7 +81,7 @@
 
               <div class="overlay-actions">
                 <button class="primary-button" id="start-button" type="button">
-                  <span>Start the ride</span><span aria-hidden="true">→</span>
+                  <span>Launch tramway</span><span aria-hidden="true">→</span>
                 </button>
                 <button class="secondary-action-button" id="next-level-button" type="button" hidden>
                   <span>Next route</span><span aria-hidden="true">↗</span>
@@ -85,9 +89,9 @@
               </div>
 
               <div class="overlay-hint">
-                <kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> steer
+                <kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> gyro steer
                 <span class="hint-sep">•</span>
-                <kbd>SPACE</kbd> gyro dampen
+                <kbd>SPACE</kbd> sheave gyro boost
               </div>
             </div>
           </div>
@@ -98,9 +102,10 @@
           </div>
 
           <div class="stage-footer">
-            <span><i class="legend-line"></i> CABLE ROUTE</span>
-            <span><i class="legend-dot"></i> WIND GUST ZONE</span>
-            <span><i class="legend-tower"></i> PYLON</span>
+            <span><i class="legend-line"></i> SWAYING CABLE</span>
+            <span><i class="legend-dot"></i> CROSSWIND GUST</span>
+            <span><i class="legend-jolt"></i> EXTERNAL JOLT</span>
+            <span><i class="legend-gravity"></i> GRAVITY ↓</span>
             <span class="stage-version">GC—02</span>
           </div>
         </div>
@@ -108,28 +113,37 @@
         <aside class="control-panel">
           <div class="panel-heading">
             <div>
-              <span class="eyebrow">PILOT CONSOLE</span>
-              <h2>Stabilizer</h2>
+              <span class="eyebrow">CABLE-SHEAVE CONSOLE</span>
+              <h2>Gyroscope</h2>
             </div>
-            <span class="status-pill" id="flight-status"><i></i> STANDBY</span>
+            <span class="status-pill" id="flight-status"><i></i> READY</span>
           </div>
 
           <div class="stability-block">
-            <div class="section-label"><span>CABIN STABILITY</span><span id="stability-word">OPTIMAL</span></div>
-            <div class="stability-meter" role="meter" aria-label="Cabin stability" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" id="stability-meter">
+            <div class="section-label">
+              <span>STABILITY</span>
+              <span><strong id="stability-percent">100%</strong> • <span id="stability-word">OPTIMAL</span></span>
+            </div>
+            <div class="stability-meter" role="meter" aria-label="Platform stability percentage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" id="stability-meter">
               <div class="meter-zones"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
               <div class="meter-needle" id="meter-needle"></div>
             </div>
-            <div class="meter-scale"><span>UNSTABLE</span><span>STEADY</span><span>UNSTABLE</span></div>
+            <div class="meter-scale"><span>CAPSIZE</span><span>LEVEL</span><span>CAPSIZE</span></div>
           </div>
 
           <div class="angle-readout">
-            <div><span class="section-label">CABIN TILT</span><strong id="tilt-value">0.0°</strong></div>
-            <div class="tilt-ring" id="tilt-ring"><span id="tilt-direction">—</span></div>
+            <div>
+              <span class="section-label">PLATFORM TILT VS GRAVITY ↓</span>
+              <div class="tilt-subrow">
+                <strong id="tilt-value">0.0°</strong>
+                <span class="gravity-tag" id="gravity-tag">g 9.81 m/s² ↓</span>
+              </div>
+            </div>
+            <div class="tilt-ring" id="tilt-ring" title="Platform orientation relative to downward gravity"><span id="tilt-direction">—</span></div>
           </div>
 
           <div class="gyro-block">
-            <div class="section-label"><span>GYRO FLYWHEEL</span><span id="gyro-state">READY</span></div>
+            <div class="section-label"><span>SHEAVE GYROSCOPE</span><span id="gyro-state">2,600 RPM</span></div>
             <div class="gyro-bar-row">
               <div class="gyro-track"><i id="gyro-fill"></i></div>
               <strong id="gyro-percent">100%</strong>
@@ -137,34 +151,38 @@
           </div>
 
           <div class="wind-block">
-            <div class="section-label"><span>WIND CONDITIONS</span><span id="wind-direction">—</span></div>
+            <div class="section-label"><span>CROSSWIND &amp; CABLE SWAY</span><span id="wind-direction">—</span></div>
             <div class="wind-reading">
               <img class="wind-vane" id="wind-vane" src="assets/wind-vane.svg" alt="" width="16" height="16">
               <div class="wind-track"><i id="wind-fill"></i></div>
               <strong id="wind-value">0</strong><small>km/h</small>
             </div>
-            <div class="wind-caption" id="wind-caption">A quiet dawn climb. Keep the cabin centered.</div>
+            <div class="sway-readout">
+              <span>CABLE SWAY</span>
+              <strong id="sway-value">0.0 cm</strong>
+            </div>
+            <div class="wind-caption" id="wind-caption">Gentle dawn ascent. Balance crosswinds and mild cable jolts.</div>
           </div>
 
           <div class="control-instructions">
-            <span class="section-label">COUNTER-STEER &amp; GYRO</span>
+            <span class="section-label">GYRO CONTROLS</span>
             <div class="key-guide">
               <div class="key-side" id="key-left"><kbd>←</kbd><span>LEFT</span></div>
-              <div class="key-side" id="key-gyro"><kbd>SPC</kbd><span>GYRO</span></div>
+              <div class="key-side" id="key-gyro"><kbd>SPC</kbd><span>BOOST</span></div>
               <div class="key-side" id="key-right"><kbd>→</kbd><span>RIGHT</span></div>
             </div>
             <div class="touch-controls" aria-label="Touch controls">
-              <button type="button" class="steer-button" data-steer="-1" aria-label="Lean left">←</button>
-              <button type="button" class="gyro-touch-button" data-gyro="1" aria-label="Engage gyro stabilizer">GYRO</button>
-              <button type="button" class="steer-button" data-steer="1" aria-label="Lean right">→</button>
+              <button type="button" class="steer-button" data-steer="-1" aria-label="Steer gyroscope left">←</button>
+              <button type="button" class="gyro-touch-button" data-gyro="1" aria-label="Boost cable-sheave gyroscope">GYRO</button>
+              <button type="button" class="steer-button" data-steer="1" aria-label="Steer gyroscope right">→</button>
             </div>
-            <p>Counter the sway. Hold <kbd>Space</kbd> to dampen heavy gusts.</p>
+            <p>Counter crosswinds &amp; external jolts. Hold <kbd>Space</kbd> for high-RPM gyro damping.</p>
           </div>
 
           <div class="panel-bottom">
             <label class="level-select-label" for="level-select">ROUTE</label>
-            <select id="level-select" aria-label="Select route"></select>
-            <div class="route-best" id="route-best">NO FLIGHT RECORDED</div>
+            <select id="level-select" aria-label="Select tramway route"></select>
+            <div class="route-best" id="route-best">NO RUN RECORDED</div>
             <div class="panel-actions">
               <button type="button" class="secondary-button" id="pause-button">Pause <kbd>P</kbd></button>
               <button type="button" class="secondary-button" id="restart-button">Restart <kbd>R</kbd></button>
@@ -174,8 +192,8 @@
       </section>
 
       <footer class="page-footer">
-        <span>GYROCABLE FLIGHT SYSTEMS</span>
-        <span>STAY LIGHT. STAY LEVEL.</span>
+        <span>GYROCABLE TRAMWAY SYSTEMS</span>
+        <span>KEEP PLATFORM LEVEL TO GRAVITY</span>
         <span>ALPINE TELEMETRY MK II</span>
       </footer>
     </main>

@@ -31,10 +31,10 @@
   function createUI({ onStart, onNextLevel, onPause, onRestart, onLevelChange, onSoundToggle }) {
     const { LEVELS } = GyroCable.Levels;
     const {
+      GAME_STATES,
+      PHYSICS_CONSTANTS,
       calculateStars,
       getAverageStability,
-      getMaxTilt,
-      getMaxWindSpeed,
       getStability,
       getWindSpeed
     } = GyroCable.Physics;
@@ -83,7 +83,7 @@
       const rec = records[levelId];
       const el = byId('route-best');
       if (!rec) {
-        el.textContent = 'NO FLIGHT RECORDED';
+        el.textContent = 'NO RUN RECORDED';
         return;
       }
       el.textContent = `BEST: ${rec.score} PTS • ${rec.avgStability}% AVG • ${'★'.repeat(rec.stars)}`;
@@ -109,21 +109,21 @@
         updateRouteBestLabel(level.id);
       },
 
-      recordFlightResult(flight) {
-        if (flight.status !== 'complete') return null;
-        const stars = calculateStars(flight);
-        const avgStability = getAverageStability(flight);
-        const prev = records[flight.level.id];
+      recordRunResult(sim) {
+        if (sim.state !== GAME_STATES.WON) return null;
+        const stars = calculateStars(sim);
+        const avgStability = getAverageStability(sim);
+        const prev = records[sim.level.id];
         const next = {
-          score: Math.max((prev && prev.score) || 0, flight.score),
+          score: Math.max((prev && prev.score) || 0, sim.score),
           avgStability: Math.max((prev && prev.avgStability) || 0, avgStability),
           stars: Math.max((prev && prev.stars) || 0, stars)
         };
-        records[flight.level.id] = next;
+        records[sim.level.id] = next;
         saveRecords(records);
         populateRouteOptions();
-        levelSelect.value = flight.level.id;
-        updateRouteBestLabel(flight.level.id);
+        levelSelect.value = sim.level.id;
+        updateRouteBestLabel(sim.level.id);
         return next;
       },
 
@@ -161,17 +161,19 @@
         pauseButton.innerHTML = paused ? 'Resume <kbd>P</kbd>' : 'Pause <kbd>P</kbd>';
       },
 
-      update(flight, input = { steer: 0, gyro: false }) {
-        const stability = getStability(flight);
-        const maxTilt = getMaxTilt();
-        const maxWind = getMaxWindSpeed();
-        const angleDeg = (flight.angle * 180) / Math.PI;
-        const needlePosition = 50 + Math.max(-48, Math.min(48, (flight.angle / maxTilt) * 48));
+      update(sim, input = { steer: 0, gyro: false }) {
+        const stability = getStability(sim);
+        const maxTilt = PHYSICS_CONSTANTS.MAX_TILT;
+        const maxWind = PHYSICS_CONSTANTS.MAX_WIND_SPEED;
+        const angleDeg = (sim.angle * 180) / Math.PI;
+        const needlePosition = 50 + Math.max(-48, Math.min(48, (sim.angle / maxTilt) * 48));
 
-        byId('progress-value').textContent = `${Math.round(flight.progress * 100)}%`;
-        byId('progress-fill').style.width = `${flight.progress * 100}%`;
-        byId('score-value').textContent = String(flight.score);
-        byId('timer-value').textContent = formatTime(flight.elapsed);
+        byId('progress-value').textContent = `${Math.round(sim.progress * 100)}%`;
+        byId('progress-fill').style.width = `${sim.progress * 100}%`;
+        byId('hud-stability-value').textContent = `${stability}%`;
+        byId('hud-stability-value').style.color = stability > 72 ? 'var(--mint)' : stability > 40 ? 'var(--orange)' : 'var(--danger)';
+        byId('score-value').textContent = String(sim.score);
+        byId('timer-value').textContent = formatTime(sim.elapsed);
 
         byId('tilt-value').textContent = `${Math.abs(angleDeg).toFixed(1)}°`;
         byId('tilt-direction').textContent = Math.abs(angleDeg) < 1 ? '—' : angleDeg < 0 ? '↶' : '↷';
@@ -182,39 +184,58 @@
 
         byId('meter-needle').style.left = `${needlePosition}%`;
         byId('stability-meter').setAttribute('aria-valuenow', String(stability));
+        byId('stability-percent').textContent = `${stability}%`;
         byId('stability-word').textContent = stability > 72 ? 'OPTIMAL' : stability > 40 ? 'CORRECTING' : 'CRITICAL';
         byId('stability-word').style.color = stability > 72 ? 'var(--mint)' : stability > 40 ? 'var(--orange)' : 'var(--danger)';
 
-        // Gyro flywheel meter
-        const gyroPct = Math.round(flight.gyroCharge * 100);
+        // Cable-sheave gyroscope RPM & charge meter
+        const gyroPct = Math.round(sim.gyroCharge * 100);
+        const rpmFormatted = Math.round(sim.gyroRpm).toLocaleString();
         byId('gyro-percent').textContent = `${gyroPct}%`;
         byId('gyro-fill').style.width = `${gyroPct}%`;
-        byId('gyro-fill').style.background = flight.gyroActive ? '#b2ffdf' : gyroPct < 20 ? 'var(--orange)' : 'var(--mint)';
-        byId('gyro-state').textContent = flight.gyroActive ? 'ENGAGED' : gyroPct < 15 ? 'RECHARGING' : 'READY';
-        byId('gyro-state').style.color = flight.gyroActive ? '#b2ffdf' : gyroPct < 15 ? 'var(--orange)' : 'var(--mint)';
+        byId('gyro-fill').style.background = sim.gyroActive ? '#b2ffdf' : gyroPct < 20 ? 'var(--orange)' : 'var(--mint)';
+        byId('gyro-state').textContent = `${rpmFormatted} RPM`;
+        byId('gyro-state').style.color = sim.gyroActive ? '#b2ffdf' : gyroPct < 15 ? 'var(--orange)' : 'var(--mint)';
 
-        // Wind readout
-        const windSpeed = getWindSpeed(flight);
+        // Crosswind & cable sway readout
+        const windSpeed = getWindSpeed(sim);
         byId('wind-fill').style.width = `${(windSpeed / maxWind) * 100}%`;
         byId('wind-value').textContent = String(windSpeed);
-        byId('wind-direction').textContent = windSpeed < 2 ? '—' : flight.gustDirection < 0 ? '← LEFT' : 'RIGHT →';
-        byId('wind-vane').style.transform = `rotate(${windSpeed < 2 ? 0 : flight.gustDirection < 0 ? -90 : 90}deg)`;
+        byId('wind-direction').textContent = windSpeed < 2 ? '—' : sim.windDirection < 0 ? '← LEFT' : 'RIGHT →';
+        byId('wind-vane').style.transform = `rotate(${windSpeed < 2 ? 0 : sim.windDirection < 0 ? -90 : 90}deg)`;
 
-        const gustActive = Math.abs(flight.gust) > 0.16;
-        byId('wind-caption').textContent = gustActive
-          ? `GUST ${flight.gust < 0 ? 'LEFT' : 'RIGHT'}! Counter-steer ${flight.gust < 0 ? 'RIGHT →' : '← LEFT'}.`
-          : flight.level.subtitle;
+        const swayCm = Math.abs(sim.cableSway * 1000).toFixed(1);
+        byId('sway-value').textContent = `${swayCm} cm`;
 
-        // Incoming/active gust HUD alert
+        const gustActive = Math.abs(sim.gustForce) > 0.16;
+        if (sim.activeJolt) {
+          byId('wind-caption').textContent = `${sim.activeJolt.label}! Stabilize platform tilt.`;
+        } else if (gustActive) {
+          byId('wind-caption').textContent = `CROSSWIND GUST ${sim.gustForce < 0 ? 'LEFT' : 'RIGHT'}! Counter-steer ${sim.gustForce < 0 ? 'RIGHT →' : '← LEFT'}.`;
+        } else {
+          byId('wind-caption').textContent = sim.level.subtitle;
+        }
+
+        // Unified Hazard Alert (External Jolts + Crosswind Gusts)
         const gustAlert = byId('gust-alert');
-        if (flight.status === 'flying' && gustActive) {
+        if (sim.state === GAME_STATES.PLAYING && sim.activeJolt) {
           gustAlert.hidden = false;
-          gustAlert.classList.add('is-active');
-          byId('gust-alert-text').textContent = `GUST ACTIVE ${flight.gust < 0 ? '←' : '→'}`;
-        } else if (flight.status === 'flying' && flight.upcomingGust) {
-          gustAlert.hidden = false;
+          gustAlert.classList.add('is-jolt');
           gustAlert.classList.remove('is-active');
-          const dir = flight.upcomingGust.direction < 0 ? '← LEFT' : 'RIGHT →';
+          byId('gust-alert-text').textContent = `JOLT: ${sim.activeJolt.label}`;
+        } else if (sim.state === GAME_STATES.PLAYING && gustActive) {
+          gustAlert.hidden = false;
+          gustAlert.classList.remove('is-jolt');
+          gustAlert.classList.add('is-active');
+          byId('gust-alert-text').textContent = `CROSSWIND GUST ${sim.gustForce < 0 ? '←' : '→'}`;
+        } else if (sim.state === GAME_STATES.PLAYING && sim.upcomingJolt) {
+          gustAlert.hidden = false;
+          gustAlert.classList.remove('is-active', 'is-jolt');
+          byId('gust-alert-text').textContent = `JOLT AHEAD: ${sim.upcomingJolt.label}`;
+        } else if (sim.state === GAME_STATES.PLAYING && sim.upcomingGust) {
+          gustAlert.hidden = false;
+          gustAlert.classList.remove('is-active', 'is-jolt');
+          const dir = sim.upcomingGust.direction < 0 ? '← LEFT' : 'RIGHT →';
           byId('gust-alert-text').textContent = `GUST AHEAD (${dir})`;
         } else {
           gustAlert.hidden = true;
@@ -229,21 +250,19 @@
         if (keyGyro) keyGyro.classList.toggle('is-pressed', Boolean(input.gyro));
 
         const status = byId('flight-status');
-        const active = flight.status === 'flying';
+        const active = sim.state === GAME_STATES.PLAYING;
         status.classList.toggle('is-active', active);
-        status.classList.toggle('is-danger', stability < 40 && active);
+        status.classList.toggle('is-danger', (stability < 40 && active) || sim.state === GAME_STATES.LOST);
         status.querySelector('i').style.background = stability < 40 && active ? 'var(--orange)' : '';
-        status.lastChild.textContent = ` ${
-          flight.status === 'flying'
-            ? stability < 40
-              ? 'CAUTION'
-              : 'IN FLIGHT'
-            : flight.status === 'complete' || (flight.status === 'result' && flight.progress >= 1)
-              ? 'COMPLETE'
-              : flight.status === 'crashed' || flight.status === 'result'
-                ? 'OFF BALANCE'
-                : 'STANDBY'
-        }`;
+
+        const statusLabel = {
+          [GAME_STATES.READY]: 'READY',
+          [GAME_STATES.PLAYING]: stability < 40 ? 'CAUTION' : 'ACTIVE',
+          [GAME_STATES.PAUSED]: 'PAUSED',
+          [GAME_STATES.WON]: 'SUMMIT WON',
+          [GAME_STATES.LOST]: 'CAPSIZED'
+        }[sim.state] || 'READY';
+        status.lastChild.textContent = ` ${statusLabel}`;
       },
 
       getBestScore(levelId) {

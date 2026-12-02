@@ -1,16 +1,19 @@
 /**
- * Main game loop, procedural audio engine, and HTML5 Canvas scene renderer.
+ * Main game loop, consistent state-machine controller, procedural audio engine,
+ * and 2D side-view mountain aerial tramway Canvas renderer.
  */
 (function (global) {
   const GyroCable = (global.GyroCable = global.GyroCable || {});
   const { getLevel, getNextLevel } = GyroCable.Levels;
   const {
+    GAME_STATES,
     calculateStars,
-    createFlight,
+    createSimulation,
     getAverageStability,
-    getCableSagOffset,
+    getCableOffset,
     getStability,
-    updateFlight
+    stepSimulation,
+    transitionState
   } = GyroCable.Physics;
   const { createControls } = GyroCable.Controls;
   const { createUI } = GyroCable.UI;
@@ -22,121 +25,132 @@
   const sound = createSoundEngine();
   const renderer = createSceneRenderer(canvas, context, { reducedMotion });
 
-  let flight = createFlight(getLevel('first-ridge'));
-  let paused = false;
+  let sim = createSimulation(getLevel('first-ridge'));
+  let endStateHandled = false;
   let lastFrame = 0;
 
   const ui = createUI({
-    onStart: startFlight,
+    onStart: startRun,
     onNextLevel: goToNextLevel,
     onPause: togglePause,
-    onRestart: restartFlight,
+    onRestart: restartRun,
     onLevelChange: changeLevel,
     onSoundToggle: (enabled) => sound.setEnabled(enabled)
   });
 
   const controls = createControls({
     onPause: togglePause,
-    onRestart: restartFlight,
+    onRestart: restartRun,
     onOverlayAction: () => {
       if (!ui.isOverlayVisible()) return false;
-      startFlight();
+      startRun();
       return true;
     }
   });
 
-  function startFlight() {
-    if (flight.status === 'flying' && paused) {
-      paused = false;
-      ui.setPaused(false);
-      return;
-    }
-    flight = createFlight(getLevel(ui.selectedLevel));
-    flight.status = 'flying';
-    paused = false;
+  function launchFreshRun() {
+    sim = createSimulation(getLevel(ui.selectedLevel));
+    transitionState(sim, GAME_STATES.PLAYING);
+    endStateHandled = false;
     renderer.resetParticles();
     ui.setPaused(false);
-    ui.setLevel(flight.level);
-    ui.setOverlay({ visible: false, eyebrow: '', title: '', copy: '', button: 'Start the ride' });
+    ui.setLevel(sim.level);
+    ui.setOverlay({ visible: false, eyebrow: '', title: '', copy: '', button: 'Launch tramway' });
     sound.unlock();
     sound.playStart();
   }
 
-  function restartFlight() {
-    if (flight.status === 'ready') return;
-    startFlight();
+  function startRun() {
+    if (sim.state === GAME_STATES.PAUSED) {
+      transitionState(sim, GAME_STATES.PLAYING);
+      ui.setPaused(false);
+      return;
+    }
+    launchFreshRun();
+  }
+
+  function restartRun() {
+    if (sim.state === GAME_STATES.READY) return;
+    launchFreshRun();
   }
 
   function goToNextLevel() {
-    const next = getNextLevel(flight.level.id);
+    const next = getNextLevel(sim.level.id);
     if (!next) return;
     ui.setLevel(next);
-    startFlight();
+    startRun();
   }
 
   function changeLevel(id) {
-    flight = createFlight(getLevel(id));
-    paused = false;
+    sim = createSimulation(getLevel(id));
+    endStateHandled = false;
     renderer.resetParticles();
     ui.setPaused(false);
-    ui.setLevel(flight.level);
-    ui.update(flight, controls.getInput());
+    ui.setLevel(sim.level);
+    ui.update(sim, controls.getInput());
     ui.setOverlay({
       visible: true,
-      eyebrow: `${flight.level.difficulty} • ${flight.level.elevation}`,
-      title: 'Find your<br><span>balance.</span>',
-      copy: flight.level.subtitle,
-      button: 'Start the ride'
+      eyebrow: `${sim.level.difficulty} • ${sim.level.elevation}`,
+      title: 'Stabilize the<br><span>tramway.</span>',
+      copy: sim.level.subtitle,
+      button: 'Launch tramway'
     });
   }
 
   function togglePause() {
-    if (flight.status !== 'flying') return;
-    paused = !paused;
-    ui.setPaused(paused);
-    if (paused) sound.silenceAmbient();
+    if (sim.state === GAME_STATES.PLAYING) {
+      transitionState(sim, GAME_STATES.PAUSED);
+      ui.setPaused(true);
+      sound.silenceAmbient();
+    } else if (sim.state === GAME_STATES.PAUSED) {
+      transitionState(sim, GAME_STATES.PLAYING);
+      ui.setPaused(false);
+    }
   }
 
-  function finishFlight() {
+  function handleEndState() {
+    if (endStateHandled) return;
+    endStateHandled = true;
     sound.silenceAmbient();
-    const avgStability = getAverageStability(flight);
-    const peakTilt = (flight.maxTilt * 180) / Math.PI;
 
-    if (flight.status === 'complete') {
-      const record = ui.recordFlightResult(flight);
-      const stars = calculateStars(flight);
-      const nextLevel = getNextLevel(flight.level.id);
+    const avgStability = getAverageStability(sim);
+    const peakTilt = (sim.maxTilt * 180) / Math.PI;
+
+    if (sim.state === GAME_STATES.WON) {
+      const record = ui.recordRunResult(sim);
+      const stars = calculateStars(sim);
+      const nextLevel = getNextLevel(sim.level.id);
       renderer.spawnCelebration();
       sound.playVictory();
       ui.setOverlay({
         visible: true,
-        eyebrow: `ROUTE COMPLETE • ${stars} ${stars === 1 ? 'STAR' : 'STARS'}`,
-        title: 'You made<br><span>the summit.</span>',
-        copy: `Smooth crossing over ${flight.level.name} in ${formatTime(flight.elapsed)}.`,
-        button: 'Fly again',
+        eyebrow: `SUMMIT REACHED • ${stars} ${stars === 1 ? 'STAR' : 'STARS'}`,
+        title: 'Tramway<br><span>stabilized.</span>',
+        copy: `You safely docked at ${sim.level.name} summit in ${formatTime(sim.elapsed)} with ${avgStability}% average stability.`,
+        button: 'Ride again',
         showNextLevel: Boolean(nextLevel),
         stats: {
           stars,
           avgStability,
           peakTilt,
-          score: flight.score,
-          bestScore: (record && record.score) || flight.score
+          score: sim.score,
+          bestScore: (record && record.score) || sim.score
         }
       });
-    } else if (flight.status === 'crashed') {
+    } else if (sim.state === GAME_STATES.LOST) {
       sound.playCrash();
       ui.setOverlay({
         visible: true,
-        eyebrow: 'CABIN SWAY LIMIT EXCEEDED',
-        title: 'The wind<br><span>won this round.</span>',
-        copy: `You reached ${Math.round(flight.progress * 100)}% of ${flight.level.name}. Counter-steer earlier or hold Space for Gyro dampening.`,
-        button: 'Try again',
+        eyebrow: 'PLATFORM STABILITY LOST',
+        title: 'Tramway<br><span>capsized.</span>',
+        copy: `${sim.loseReason || 'Tilt exceeded safe limits.'} Reached ${Math.round(sim.progress * 100)}% of ${sim.level.name}.`,
+        button: 'Retry route',
         stats: {
           stars: 0,
           avgStability,
           peakTilt,
-          score: flight.score,
-          bestScore: ui.getBestScore(flight.level.id)
+          score: sim.score,
+          bestScore: ui.getBestScore(sim.level.id)
         }
       });
     }
@@ -148,7 +162,7 @@
     canvas.width = Math.max(1, Math.round(bounds.width * dpr));
     canvas.height = Math.max(1, Math.round(bounds.height * dpr));
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
-    renderer.draw(flight, 0, 0);
+    renderer.draw(sim, 0, 0);
   }
 
   function frame(timestamp) {
@@ -156,22 +170,28 @@
     lastFrame = timestamp;
     const input = controls.getInput();
 
-    if (!paused) {
-      const prevCrossedCount = flight.crossedTowers.size;
-      updateFlight(flight, input, dt);
-      if (flight.crossedTowers.size > prevCrossedCount) {
+    if (sim.state === GAME_STATES.PLAYING) {
+      const prevTowers = sim.crossedTowers.size;
+      const prevJolts = sim.triggeredJolts.size;
+
+      stepSimulation(sim, input, dt);
+
+      if (sim.triggeredJolts.size > prevJolts) {
+        sound.playJolt();
+      } else if (sim.crossedTowers.size > prevTowers) {
         sound.playPylonClick();
       }
-      sound.updateAmbient(flight, timestamp / 1000);
+      sound.updateAmbient(sim, timestamp / 1000);
     }
 
-    renderer.draw(flight, timestamp / 1000, paused ? 0 : dt);
-    ui.update(flight, input);
+    const renderDt = sim.state === GAME_STATES.PAUSED ? 0 : dt;
+    renderer.draw(sim, timestamp / 1000, renderDt);
+    ui.update(sim, input);
 
-    if (flight.status === 'complete' || flight.status === 'crashed') {
-      finishFlight();
-      flight.status = 'result';
+    if (sim.state === GAME_STATES.WON || sim.state === GAME_STATES.LOST) {
+      handleEndState();
     }
+
     requestAnimationFrame(frame);
   }
 
@@ -204,6 +224,7 @@
     let audioCtx = null;
     let windGain = null;
     let windFilter = null;
+    let gyroOsc = null;
     let gyroGain = null;
     let lastWarnAt = 0;
 
@@ -246,14 +267,14 @@
       windGain.connect(audioCtx.destination);
       noise.start();
 
-      const osc = audioCtx.createOscillator();
-      osc.type = 'triangle';
-      osc.frequency.value = 132;
+      gyroOsc = audioCtx.createOscillator();
+      gyroOsc.type = 'triangle';
+      gyroOsc.frequency.value = 118;
       gyroGain = audioCtx.createGain();
       gyroGain.gain.value = 0;
-      osc.connect(gyroGain);
+      gyroOsc.connect(gyroGain);
       gyroGain.connect(audioCtx.destination);
-      osc.start();
+      gyroOsc.start();
     }
 
     function playTone(frequency, duration, type = 'sine', volume = 0.04, delay = 0) {
@@ -286,11 +307,8 @@
       },
       setEnabled(next) {
         enabled = next;
-        if (!enabled) {
-          silenceAmbient();
-        } else {
-          ensureContext();
-        }
+        if (!enabled) silenceAmbient();
+        else ensureContext();
       },
       silenceAmbient,
       playStart() {
@@ -298,7 +316,11 @@
         playTone(587.33, 0.14, 'sine', 0.035, 0.07);
       },
       playPylonClick() {
-        playTone(210, 0.06, 'triangle', 0.03);
+        playTone(215, 0.05, 'triangle', 0.028);
+      },
+      playJolt() {
+        playTone(135, 0.14, 'sawtooth', 0.048, 0);
+        playTone(88, 0.18, 'triangle', 0.05, 0.02);
       },
       playVictory() {
         playTone(523.25, 0.16, 'sine', 0.045, 0);
@@ -307,21 +329,23 @@
       },
       playCrash() {
         playTone(170, 0.22, 'sawtooth', 0.045, 0);
-        playTone(115, 0.3, 'triangle', 0.05, 0.08);
+        playTone(110, 0.32, 'triangle', 0.05, 0.08);
       },
-      updateAmbient(currentFlight, timeSec) {
+      updateAmbient(currentSim, timeSec) {
         if (!enabled || !audioCtx || !windGain || !gyroGain) return;
-        if (currentFlight.status !== 'flying') {
+        if (currentSim.state !== GAME_STATES.PLAYING) {
           silenceAmbient();
           return;
         }
         const now = audioCtx.currentTime;
-        const windNorm = Math.min(1, currentFlight.wind / 78);
+        const windNorm = Math.min(1, currentSim.windSpeed / 82);
         windFilter.frequency.setTargetAtTime(240 + windNorm * 680, now, 0.12);
         windGain.gain.setTargetAtTime(0.008 + windNorm * 0.045, now, 0.12);
-        gyroGain.gain.setTargetAtTime(currentFlight.gyroActive ? 0.025 : 0, now, 0.05);
 
-        if (getStability(currentFlight) < 34 && timeSec - lastWarnAt > 0.75) {
+        gyroOsc.frequency.setTargetAtTime(95 + (currentSim.gyroRpm / 9400) * 110, now, 0.08);
+        gyroGain.gain.setTargetAtTime(currentSim.gyroActive ? 0.024 : 0.004, now, 0.06);
+
+        if (getStability(currentSim) < 34 && timeSec - lastWarnAt > 0.75) {
           lastWarnAt = timeSec;
           playTone(740, 0.07, 'sine', 0.025);
         }
@@ -330,10 +354,10 @@
   }
 
   /* ------------------------------------------------------------------------ */
-  /* Modular HTML5 Canvas Scene Renderer                                      */
+  /* 2D Side-View Mountain Aerial Tramway Canvas Renderer                     */
   /* ------------------------------------------------------------------------ */
   function createSceneRenderer(targetCanvas, ctx, { reducedMotion: noMotion }) {
-    const motes = Array.from({ length: 28 }, (_, i) => ({
+    const motes = Array.from({ length: 30 }, (_, i) => ({
       x: ((i * 97) % 100) / 100,
       y: ((i * 53) % 85) / 100,
       size: 1 + (i % 3) * 0.6,
@@ -349,17 +373,18 @@
 
     let celebrationParticles = [];
 
-    function cablePoint(w, h, progress, level) {
+    function cablePoint(w, h, progress, currentSim) {
+      const level = currentSim.level;
       const x = w * (0.08 + 0.84 * progress);
       const linearY = h * (0.74 - 0.4 * progress);
-      const sagOffset = getCableSagOffset(progress, level.towers, level.sag) * h;
-      return { x, y: linearY + sagOffset };
+      const swayOffset = getCableOffset(progress, level.towers, level.sag, currentSim.cableSway) * h;
+      return { x, y: linearY + swayOffset };
     }
 
-    function cableSlopeAngle(w, h, progress, level) {
+    function cableSlopeAngle(w, h, progress, currentSim) {
       const eps = 0.004;
-      const p0 = cablePoint(w, h, Math.max(0, progress - eps), level);
-      const p1 = cablePoint(w, h, Math.min(1, progress + eps), level);
+      const p0 = cablePoint(w, h, Math.max(0, progress - eps), currentSim);
+      const p1 = cablePoint(w, h, Math.min(1, progress + eps), currentSim);
       return Math.atan2(p1.y - p0.y, p1.x - p0.x);
     }
 
@@ -492,16 +517,16 @@
       }
     }
 
-    function drawStationsAndCable(w, h, currentFlight, time) {
-      const level = currentFlight.level;
-      const start = cablePoint(w, h, 0, level);
-      const end = cablePoint(w, h, 1, level);
+    function drawStationsAndCable(w, h, currentSim, time) {
+      const level = currentSim.level;
+      const start = cablePoint(w, h, 0, currentSim);
+      const end = cablePoint(w, h, 1, currentSim);
 
-      (level.towers ?? [0.23, 0.78]).forEach((at) => {
-        const top = cablePoint(w, h, at, level);
-        const groundY = Math.max(top.y + 42, terrainY(w, h, top.x) + 10);
+      (level.towers || [0.25, 0.75]).forEach((at) => {
+        const top = cablePoint(w, h, at, currentSim);
+        const groundY = Math.max(top.y + 44, terrainY(w, h, top.x) + 10);
 
-        ctx.strokeStyle = 'rgba(24, 44, 48, 0.88)';
+        ctx.strokeStyle = 'rgba(24, 44, 48, 0.9)';
         ctx.lineWidth = 3.2;
         ctx.beginPath();
         ctx.moveTo(top.x - 4, top.y + 3);
@@ -512,10 +537,9 @@
 
         ctx.lineWidth = 1.4;
         ctx.strokeStyle = 'rgba(182, 212, 210, 0.22)';
-        const rungs = 4;
-        for (let r = 0; r < rungs; r++) {
-          const t0 = r / rungs;
-          const t1 = (r + 1) / rungs;
+        for (let r = 0; r < 4; r++) {
+          const t0 = r / 4;
+          const t1 = (r + 1) / 4;
           const y0 = top.y + 6 + t0 * (groundY - top.y - 6);
           const y1 = top.y + 6 + t1 * (groundY - top.y - 6);
           const w0 = 4 + t0 * 8;
@@ -544,11 +568,12 @@
         ctx.stroke();
       });
 
+      // Base & Summit tramway terminals
       [
         { pt: start, isSummit: false },
         { pt: end, isSummit: true }
       ].forEach(({ pt, isSummit }) => {
-        const deckY = pt.y + 42;
+        const deckY = pt.y + 44;
         const groundY = Math.max(deckY + 24, terrainY(w, h, pt.x) + 12);
 
         ctx.fillStyle = '#193239';
@@ -564,8 +589,8 @@
         ctx.stroke();
 
         if (isSummit) {
-          const wave = noMotion ? 0 : Math.sin(time * 5 + currentFlight.windForce * 2) * 3;
-          ctx.fillStyle = currentFlight.progress >= 0.99 ? '#83e1c0' : '#ffbf78';
+          const wave = noMotion ? 0 : Math.sin(time * 5 + currentSim.crosswindForce * 2) * 3;
+          ctx.fillStyle = currentSim.state === GAME_STATES.WON ? '#83e1c0' : '#ffbf78';
           ctx.beginPath();
           ctx.moveTo(pt.x, pt.y - 26);
           ctx.lineTo(pt.x + 16, pt.y - 21 + wave);
@@ -580,33 +605,36 @@
         }
       });
 
-      const segments = 64;
+      // Primary track cable (reflects catenary sag + live harmonic cable sway)
+      const segments = 68;
       ctx.lineWidth = 2.4;
-      ctx.strokeStyle = 'rgba(231, 238, 228, 0.8)';
+      ctx.strokeStyle = 'rgba(231, 238, 228, 0.85)';
       ctx.beginPath();
       for (let i = 0; i <= segments; i++) {
-        const p = cablePoint(w, h, i / segments, level);
+        const p = cablePoint(w, h, i / segments, currentSim);
         if (i === 0) ctx.moveTo(p.x, p.y);
         else ctx.lineTo(p.x, p.y);
       }
       ctx.stroke();
 
+      // Secondary haul cable
       ctx.lineWidth = 1;
       ctx.strokeStyle = 'rgba(14, 30, 34, 0.72)';
       ctx.beginPath();
       for (let i = 0; i <= segments; i++) {
-        const p = cablePoint(w, h, i / segments, level);
-        if (i === 0) ctx.moveTo(p.x, p.y + 3);
-        else ctx.lineTo(p.x, p.y + 3);
+        const p = cablePoint(w, h, i / segments, currentSim);
+        if (i === 0) ctx.moveTo(p.x, p.y + 4);
+        else ctx.lineTo(p.x, p.y + 4);
       }
       ctx.stroke();
     }
 
-    function drawGustZones(w, h, currentFlight, time) {
-      currentFlight.level.gusts.forEach((gust) => {
-        const point = cablePoint(w, h, gust.at, currentFlight.level);
+    function drawHazards(w, h, currentSim, time) {
+      // Crosswind Gust Zones
+      (currentSim.level.gusts || []).forEach((gust) => {
+        const point = cablePoint(w, h, gust.at, currentSim);
         const dir = Math.sign(gust.strength) || 1;
-        const dist = Math.abs(currentFlight.progress - gust.at);
+        const dist = Math.abs(currentSim.progress - gust.at);
         const isNear = dist < 0.11;
         const pulse = noMotion ? 0.5 : 0.5 + 0.5 * Math.sin(time * 4.5);
 
@@ -624,7 +652,7 @@
         ctx.arc(point.x, markerY, isNear ? 3 + pulse * 1.4 : 2.4, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = `rgba(255, 205, 145, ${isNear ? 0.75 : 0.4})`;
+        ctx.strokeStyle = `rgba(255, 205, 145, ${isNear ? 0.78 : 0.42})`;
         ctx.lineWidth = 1.4;
         for (let k = -1; k <= 1; k += 2) {
           const yOff = markerY + k * 7;
@@ -636,11 +664,32 @@
           ctx.stroke();
         }
       });
+
+      // External Jolt Markers (diamond warning markers along cable)
+      (currentSim.level.jolts || []).forEach((jolt, idx) => {
+        const triggered = currentSim.triggeredJolts.has(idx);
+        const point = cablePoint(w, h, jolt.at, currentSim);
+        const dist = jolt.at - currentSim.progress;
+        const isUpcoming = !triggered && dist > 0 && dist < 0.12;
+        const y = point.y - 14;
+
+        ctx.save();
+        ctx.translate(point.x, y);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = triggered
+          ? 'rgba(255, 139, 121, 0.22)'
+          : isUpcoming
+            ? 'rgba(255, 122, 102, 0.95)'
+            : 'rgba(255, 139, 121, 0.65)';
+        const size = isUpcoming ? 5.5 : 4.2;
+        ctx.fillRect(-size / 2, -size / 2, size, size);
+        ctx.restore();
+      });
     }
 
-    function drawWindAndParticles(w, h, currentFlight, dt) {
-      const dir = Math.sign(currentFlight.windForce) || 1;
-      const speedScale = 1 + Math.abs(currentFlight.windForce) * 4.5;
+    function drawWindAndParticles(w, h, currentSim, dt) {
+      const dir = Math.sign(currentSim.crosswindForce) || 1;
+      const speedScale = 1 + Math.abs(currentSim.crosswindForce) * 4.5;
 
       ctx.save();
       motes.forEach((m, idx) => {
@@ -650,10 +699,10 @@
         }
         const px = m.x * w;
         const py = m.y * h;
-        const streakLen = Math.min(34, 4 + currentFlight.wind * 0.42);
+        const streakLen = Math.min(36, 4 + currentSim.windSpeed * 0.42);
 
-        if (idx % 3 === 0 && currentFlight.wind > 8) {
-          ctx.strokeStyle = `rgba(222, 242, 234, ${0.08 + currentFlight.wind / 320})`;
+        if (idx % 3 === 0 && currentSim.windSpeed > 8) {
+          ctx.strokeStyle = `rgba(222, 242, 234, ${0.09 + currentSim.windSpeed / 300})`;
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.moveTo(px, py);
@@ -688,97 +737,157 @@
       ctx.restore();
     }
 
-    function drawCabin(w, h, currentFlight, time) {
-      const cable = cablePoint(w, h, currentFlight.progress, currentFlight.level);
-      const slopeAngle = cableSlopeAngle(w, h, currentFlight.progress, currentFlight.level);
-      const angle = currentFlight.angle;
-      const stability = getStability(currentFlight);
-      const microSway = currentFlight.status === 'flying' && !noMotion ? Math.sin(time * 2.1) * 0.008 : 0;
-      const totalTilt = angle + microSway;
+    function drawTramway(w, h, currentSim, time) {
+      const cable = cablePoint(w, h, currentSim.progress, currentSim);
+      const slopeAngle = cableSlopeAngle(w, h, currentSim.progress, currentSim);
+      const stability = getStability(currentSim);
+      const microSway = currentSim.state === GAME_STATES.PLAYING && !noMotion ? Math.sin(time * 2.1) * 0.006 : 0;
+      const tilt = currentSim.angle + microSway;
 
-      const length = Math.max(36, Math.min(50, h * 0.078));
-      const cabinW = Math.max(38, Math.min(52, w * 0.068));
-      const cabinH = cabinW * 0.72;
+      const armLength = Math.max(38, Math.min(52, h * 0.082));
+      const deckW = Math.max(44, Math.min(58, w * 0.075));
+      const deckH = deckW * 0.64;
 
       const pivotX = cable.x;
       const pivotY = cable.y + 1;
-      const cabinX = pivotX + Math.sin(totalTilt) * length;
-      const cabinY = pivotY + Math.cos(totalTilt) * length;
+      const platformX = pivotX + Math.sin(tilt) * armLength;
+      const platformY = pivotY + Math.cos(tilt) * armLength;
 
       ctx.save();
 
+      // 1. Downward Gravity Direction reference plumb-line (g ↓)
+      ctx.save();
+      ctx.strokeStyle = 'rgba(157, 200, 223, 0.42)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(pivotX, pivotY + 6);
+      ctx.lineTo(pivotX, pivotY + armLength + deckH * 0.92);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const arrowY = pivotY + armLength + deckH * 0.92;
+      ctx.fillStyle = 'rgba(157, 200, 223, 0.72)';
+      ctx.beginPath();
+      ctx.moveTo(pivotX, arrowY + 4);
+      ctx.lineTo(pivotX - 3.5, arrowY - 2);
+      ctx.lineTo(pivotX + 3.5, arrowY - 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 2. External jolt shockwave ring at the cable-sheave
+      if (currentSim.activeJolt && !noMotion) {
+        const t = Math.max(0, 1 - currentSim.activeJolt.timer / 1.35);
+        const shockRadius = 10 + t * 28;
+        ctx.strokeStyle = `rgba(255, 139, 121, ${(1 - t) * 0.85})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pivotX, pivotY, shockRadius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 3. Cable-Sheave Carriage & Mounted Gyroscope Assembly
       ctx.save();
       ctx.translate(pivotX, pivotY);
       ctx.rotate(slopeAngle);
-      ctx.fillStyle = '#dae2d5';
-      ctx.fillRect(-10, -4, 20, 4);
-      ctx.fillStyle = '#1b3136';
-      [-6, 6].forEach((wx) => {
-        ctx.beginPath();
-        ctx.arc(wx, -1, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      });
-      ctx.restore();
+      ctx.fillStyle = '#dce5d8';
+      ctx.fillRect(-13, -5, 26, 4.5);
 
-      ctx.strokeStyle = '#334d50';
-      ctx.lineWidth = 3.5;
+      // Twin grooved cable sheaves (pulleys)
+      [-8, 8].forEach((wx) => {
+        ctx.fillStyle = '#182d33';
+        ctx.strokeStyle = '#9ec6bf';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(wx, -1, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // Cable-sheave gyroscope gimbal & spinning rotor at center hub
+      const gyroRadius = 7.5;
+      ctx.fillStyle = currentSim.gyroActive ? 'rgba(131, 225, 192, 0.25)' : 'rgba(16, 35, 42, 0.92)';
+      ctx.strokeStyle = currentSim.gyroActive ? '#a4f8d8' : '#83e1c0';
+      ctx.lineWidth = currentSim.gyroActive ? 2 : 1.4;
       ctx.beginPath();
-      ctx.moveTo(pivotX, pivotY + 2);
-      ctx.lineTo(cabinX, cabinY - cabinH * 0.42);
+      ctx.arc(0, 3, gyroRadius, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
 
-      ctx.translate(cabinX, cabinY);
-      ctx.rotate(totalTilt);
+      ctx.save();
+      ctx.translate(0, 3);
+      ctx.rotate(currentSim.gyroSpin);
+      ctx.strokeStyle = currentSim.gyroActive ? '#e9fff5' : '#83e1c0';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-gyroRadius + 2, 0);
+      ctx.lineTo(gyroRadius - 2, 0);
+      ctx.moveTo(0, -gyroRadius + 2);
+      ctx.lineTo(0, gyroRadius - 2);
+      ctx.stroke();
+      ctx.restore();
+      ctx.restore();
 
-      if (currentFlight.gyroActive) {
+      // 4. Suspension Hanger Strut connecting sheave gyroscope to tramway platform
+      ctx.strokeStyle = '#3c585c';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(pivotX, pivotY + 6);
+      ctx.lineTo(platformX, platformY - deckH * 0.48);
+      ctx.stroke();
+
+      // 5. Side-View Tilting Tramway Platform
+      ctx.translate(platformX, platformY);
+      ctx.rotate(tilt);
+
+      // Gyroscope stabilization aura around platform when boosted
+      if (currentSim.gyroActive) {
         const pulse = noMotion ? 1 : 0.85 + Math.sin(time * 18) * 0.15;
         ctx.strokeStyle = `rgba(131, 225, 192, ${0.42 * pulse})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.ellipse(0, 0, cabinW * 0.78, cabinH * 0.88, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, deckW * 0.74, deckH * 0.86, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      ctx.fillStyle = 'rgba(8, 20, 24, 0.25)';
-      ctx.beginPath();
-      ctx.ellipse(0, cabinH * 0.78, cabinW * 0.62, 4.5, 0, 0, Math.PI * 2);
+      // Platform canopy roof
+      drawRoundedRect(ctx, -deckW * 0.44, -deckH * 0.52, deckW * 0.88, deckH * 0.16, 3);
+      ctx.fillStyle = '#d3e5db';
       ctx.fill();
 
-      drawRoundedRect(ctx, -cabinW / 2, -cabinH / 2, cabinW, cabinH, 6);
-      ctx.fillStyle = '#b7decf';
+      // Side-view cabin / platform body
+      drawRoundedRect(ctx, -deckW / 2, -deckH * 0.36, deckW, deckH * 0.7, 5);
+      ctx.fillStyle = '#b4ddcc';
       ctx.fill();
       ctx.strokeStyle = '#eaf5e4';
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.3;
       ctx.stroke();
 
-      drawRoundedRect(ctx, -cabinW * 0.36, -cabinH * 0.31, cabinW * 0.72, cabinH * 0.44, 3);
-      ctx.fillStyle = '#2f5456';
+      // Panoramic observation windows
+      drawRoundedRect(ctx, -deckW * 0.37, -deckH * 0.25, deckW * 0.74, deckH * 0.38, 3);
+      ctx.fillStyle = '#2d5254';
       ctx.fill();
 
-      ctx.fillStyle = 'rgba(255, 226, 173, 0.28)';
-      ctx.fillRect(-cabinW * 0.28, -cabinH * 0.22, cabinW * 0.56, cabinH * 0.26);
+      // Warm cabin interior & passenger handrail detail
+      ctx.fillStyle = 'rgba(255, 226, 173, 0.26)';
+      ctx.fillRect(-deckW * 0.3, -deckH * 0.18, deckW * 0.6, deckH * 0.22);
       ctx.fillStyle = 'rgba(224, 242, 223, 0.65)';
-      ctx.fillRect(-cabinW * 0.3, -cabinH * 0.24, cabinW * 0.22, cabinH * 0.08);
+      ctx.fillRect(-deckW * 0.31, -deckH * 0.2, deckW * 0.2, deckH * 0.06);
 
+      // Heavy platform base deck & trim
+      drawRoundedRect(ctx, -deckW * 0.54, deckH * 0.28, deckW * 1.08, deckH * 0.2, 3);
+      ctx.fillStyle = '#244147';
+      ctx.fill();
       ctx.fillStyle = '#e8b779';
-      ctx.fillRect(-cabinW * 0.29, cabinH * 0.29, cabinW * 0.58, 2.2);
+      ctx.fillRect(-deckW * 0.35, deckH * 0.33, deckW * 0.7, 2.2);
 
-      ctx.save();
-      ctx.translate(0, cabinH * 0.5);
-      ctx.rotate(currentFlight.gyroSpin);
-      ctx.strokeStyle = currentFlight.gyroActive ? '#83e1c0' : 'rgba(131, 225, 192, 0.45)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, 4.5, 0, Math.PI * 1.4);
-      ctx.stroke();
-      ctx.restore();
-
-      if (currentFlight.status === 'flying' && stability < 45) {
+      // Roof warning beacon when platform stability is critical (< 45%)
+      if (currentSim.state === GAME_STATES.PLAYING && stability < 45) {
         const blink = noMotion || Math.sin(time * 14) > 0;
         if (blink) {
           ctx.fillStyle = '#ff7d6b';
           ctx.beginPath();
-          ctx.arc(0, -cabinH / 2 - 3, 2.8, 0, Math.PI * 2);
+          ctx.arc(0, -deckH * 0.58, 3, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -807,24 +916,24 @@
           });
         }
       },
-      draw(currentFlight, time, dt) {
+      draw(currentSim, time, dt) {
         const w = targetCanvas.clientWidth;
         const h = targetCanvas.clientHeight;
         if (!w || !h) return;
 
-        const palette = currentFlight.level.palette;
-        const stability = getStability(currentFlight);
+        const palette = currentSim.level.palette;
+        const stability = getStability(currentSim);
 
         ctx.save();
-        if (!noMotion && currentFlight.status === 'flying' && (stability < 32 || currentFlight.towerBump > 0.2)) {
-          const intensity = stability < 32 ? 1.8 : currentFlight.towerBump * 2;
+        if (!noMotion && currentSim.state === GAME_STATES.PLAYING && (stability < 32 || currentSim.activeJolt)) {
+          const intensity = currentSim.activeJolt ? 2.4 : 1.7;
           ctx.translate((Math.random() - 0.5) * intensity, (Math.random() - 0.5) * intensity);
         }
 
         drawSky(w, h, palette);
-        drawClouds(w, h, dt, currentFlight.windForce);
+        drawClouds(w, h, dt, currentSim.crosswindForce);
 
-        const p = currentFlight.progress;
+        const p = currentSim.progress;
         drawMountainLayer(
           w,
           h,
@@ -853,14 +962,14 @@
           -p * 36
         );
 
-        drawSlopeAndPines(w, h, palette, currentFlight.windForce, time);
-        drawStationsAndCable(w, h, currentFlight, time);
-        drawGustZones(w, h, currentFlight, time);
-        drawWindAndParticles(w, h, currentFlight, dt);
-        drawCabin(w, h, currentFlight, time);
+        drawSlopeAndPines(w, h, palette, currentSim.crosswindForce, time);
+        drawStationsAndCable(w, h, currentSim, time);
+        drawHazards(w, h, currentSim, time);
+        drawWindAndParticles(w, h, currentSim, dt);
+        drawTramway(w, h, currentSim, time);
 
-        if (currentFlight.status === 'crashed' || (currentFlight.status === 'flying' && stability < 28)) {
-          ctx.fillStyle = `rgba(255, 108, 91, ${currentFlight.status === 'crashed' ? 0.14 : 0.05})`;
+        if (currentSim.state === GAME_STATES.LOST || (currentSim.state === GAME_STATES.PLAYING && stability < 28)) {
+          ctx.fillStyle = `rgba(255, 108, 91, ${currentSim.state === GAME_STATES.LOST ? 0.15 : 0.05})`;
           ctx.fillRect(0, 0, w, h);
         }
         ctx.restore();
@@ -868,8 +977,8 @@
     };
   }
 
-  ui.setLevel(flight.level);
-  ui.update(flight, controls.getInput());
+  ui.setLevel(sim.level);
+  ui.update(sim, controls.getInput());
   window.addEventListener('resize', resizeCanvas);
   resizeCanvas();
   requestAnimationFrame(frame);

@@ -1,6 +1,6 @@
 /**
- * Mountain route definitions for GyroCable.
- * Add new routes by appending an object to LEVELS following the schema below.
+ * Mountain aerial tramway route definitions for GyroCable.
+ * Each route configures crosswinds, gust zones, external jolts, pylons, and palette.
  */
 (function (global) {
   const GyroCable = (global.GyroCable = global.GyroCable || {});
@@ -20,7 +20,10 @@
         { at: 0.34, width: 0.05, strength: 0.52 },
         { at: 0.74, width: 0.05, strength: -0.56 }
       ],
-      subtitle: 'A quiet dawn climb. Keep the cabin centered.',
+      jolts: [
+        { at: 0.52, impulse: 0.34, label: 'ICE SHEDDING JOLT' }
+      ],
+      subtitle: 'Gentle dawn ascent. Balance crosswinds and mild cable jolts.',
       weather: 'CALM AIR • 1,840 M',
       color: '#83e1c0',
       palette: {
@@ -53,7 +56,11 @@
         { at: 0.5, width: 0.05, strength: 0.84 },
         { at: 0.79, width: 0.048, strength: -0.8 }
       ],
-      subtitle: 'Crosswinds sweep through the timberline pass.',
+      jolts: [
+        { at: 0.38, impulse: -0.46, label: 'CABLE SPLICE JOLT' },
+        { at: 0.68, impulse: 0.48, label: 'RIDGE WAKE SHOCK' }
+      ],
+      subtitle: 'Timberline crosswinds and splice jolts test sheave control.',
       weather: 'CROSSWINDS • 2,410 M',
       color: '#9dc8df',
       palette: {
@@ -87,7 +94,12 @@
         { at: 0.61, width: 0.05, strength: 0.96 },
         { at: 0.84, width: 0.045, strength: -0.88 }
       ],
-      subtitle: 'Long high-wire span over icy gorge updrafts.',
+      jolts: [
+        { at: 0.31, impulse: 0.54, label: 'GLACIAL ICE IMPACT' },
+        { at: 0.52, impulse: -0.58, label: 'SPAN HARMONIC SNAP' },
+        { at: 0.71, impulse: 0.52, label: 'UPDRAFT SHEAR JOLT' }
+      ],
+      subtitle: 'Deep long-span cable sway over icy gorge updrafts.',
       weather: 'UPDRAFTS • 2,890 M',
       color: '#9be7d8',
       palette: {
@@ -122,7 +134,12 @@
         { at: 0.76, width: 0.045, strength: -1.08 },
         { at: 0.9, width: 0.042, strength: 0.86 }
       ],
-      subtitle: 'Sharp ridge shear. Use Gyro Stabilizer on whiplash gusts.',
+      jolts: [
+        { at: 0.27, impulse: -0.62, label: 'ROCKFALL VIBRATION' },
+        { at: 0.46, impulse: 0.64, label: 'SHEAVE SHOCKWAVE' },
+        { at: 0.67, impulse: -0.66, label: 'CABLE WHIP JOLT' }
+      ],
+      subtitle: 'Sharp ridge shear and heavy cable shocks. Spin up Gyro on impact.',
       weather: 'GUSTY • 3,260 M',
       color: '#ffbf78',
       palette: {
@@ -158,7 +175,13 @@
         { at: 0.81, width: 0.045, strength: -1.18 },
         { at: 0.92, width: 0.04, strength: 0.95 }
       ],
-      subtitle: 'Alpine squall at the peak. Stay light and manage gyro charge.',
+      jolts: [
+        { at: 0.23, impulse: 0.68, label: 'SQUALL IMPACT JOLT' },
+        { at: 0.39, impulse: -0.72, label: 'ICE SLAB SHOCK' },
+        { at: 0.56, impulse: 0.74, label: 'CABLE RESONANCE SNAP' },
+        { at: 0.73, impulse: -0.7, label: 'SUMMIT SHEAR JOLT' }
+      ],
+      subtitle: 'Extreme alpine squall. Master cable-sheave gyro timing to survive.',
       weather: 'SQUALL • 4,120 M',
       color: '#ff8b79',
       palette: {

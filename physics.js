@@ -1,40 +1,116 @@
 /**
- * Cable car pendulum, wind, and gyroscopic stabilization physics.
+ * Mountain aerial tramway simulation physics and centralized game-state machine.
+ * Models tramway movement along a swaying catenary cable, platform rotation/tilt,
+ * downward gravity torque, crosswind forces, external jolts, and cable-sheave
+ * gyroscope stabilization.
  */
 (function (global) {
   const GyroCable = (global.GyroCable = global.GyroCable || {});
 
-  const MAX_TILT = 0.82; // radians (~47 degrees)
-  const MAX_WIND_SPEED = 78; // km/h display scale
-  const GUST_WARNING_RANGE = 0.11; // route progress lookahead for incoming gust alerts
+  const GAME_STATES = Object.freeze({
+    READY: 'ready',
+    PLAYING: 'playing',
+    PAUSED: 'paused',
+    WON: 'won',
+    LOST: 'lost'
+  });
 
-  function createFlight(level) {
+  const VALID_TRANSITIONS = Object.freeze({
+    [GAME_STATES.READY]: new Set([GAME_STATES.PLAYING, GAME_STATES.READY]),
+    [GAME_STATES.PLAYING]: new Set([GAME_STATES.PAUSED, GAME_STATES.WON, GAME_STATES.LOST, GAME_STATES.READY, GAME_STATES.PLAYING]),
+    [GAME_STATES.PAUSED]: new Set([GAME_STATES.PLAYING, GAME_STATES.READY]),
+    [GAME_STATES.WON]: new Set([GAME_STATES.PLAYING, GAME_STATES.READY]),
+    [GAME_STATES.LOST]: new Set([GAME_STATES.PLAYING, GAME_STATES.READY])
+  });
+
+  const PHYSICS_CONSTANTS = Object.freeze({
+    GRAVITY: 9.81,           // m/s^2 downward gravity
+    ARM_LENGTH: 4.8,         // effective hanger arm length (m)
+    MAX_TILT: 0.80,          // radians (~45.8 deg) capsize limit
+    MAX_WIND_SPEED: 82,      // km/h crosswind display scale
+    GUST_LOOKAHEAD: 0.11,    // route progress lookahead for crosswind warnings
+    JOLT_LOOKAHEAD: 0.10,    // route progress lookahead for external jolt warnings
+    BASE_GYRO_RPM: 2600,     // idle cable-sheave gyroscope RPM
+    BOOST_GYRO_RPM: 9400     // high-RPM stabilization mode
+  });
+
+  /**
+   * Creates a fresh simulation state object for the selected mountain route.
+   * @param {object} level
+   */
+  function createSimulation(level) {
     return {
+      state: GAME_STATES.READY,
+      level,
       progress: 0,
+      cableSpeed: 1 / level.duration,
+      elapsed: 0,
+
+      // Platform rotation & tilt (radians from downward gravity vertical)
       angle: 0,
       angularVelocity: 0,
-      elapsed: 0,
-      wind: 0,
-      windForce: 0,
-      gust: 0,
-      gustDirection: 1,
-      upcomingGust: null,
+      maxTilt: 0,
+
+      // Gravity vector (unit direction [0, 1] downward) & torque telemetry
+      gravityDirection: { x: 0, y: 1 },
+      gravityTorque: 0,
+
+      // Cable-sheave gyroscope state
       gyroCharge: 1,
       gyroActive: false,
+      gyroRpm: PHYSICS_CONSTANTS.BASE_GYRO_RPM,
       gyroSpin: 0,
+      gyroTorque: 0,
+
+      // Crosswind forces & gusts
+      windSpeed: 0,
+      crosswindForce: 0,
+      gustForce: 0,
+      windDirection: 1,
+      upcomingGust: null,
+
+      // Dynamic cable sway (harmonic oscillation along current span)
+      cableSway: 0,
+      cableSwayVelocity: 0,
+      swayTorque: 0,
+
+      // External jolts & pylon joints
+      triggeredJolts: new Set(),
+      crossedTowers: new Set(),
+      activeJolt: null,        // { label, impulse, timer }
+      upcomingJolt: null,      // { label, distance, direction }
+
+      // Scoring & stability telemetry
       score: 0,
+      stabilityPct: 100,
       stabilitySum: 0,
       sampleCount: 0,
-      maxTilt: 0,
-      crossedTowers: new Set(),
-      towerBump: 0,
-      status: 'ready',
-      level
+      loseReason: null
     };
   }
 
-  function updateFlight(flight, input, deltaTime) {
-    if (flight.status !== 'flying') return;
+  /**
+   * Transitions the simulation cleanly through allowed GAME_STATES.
+   * @param {object} sim
+   * @param {string} nextState
+   * @returns {boolean}
+   */
+  function transitionState(sim, nextState) {
+    const allowed = VALID_TRANSITIONS[sim.state];
+    if (!allowed || !allowed.has(nextState)) return false;
+    sim.state = nextState;
+    return true;
+  }
+
+  /**
+   * Advances tramway movement, cable sway, external jolts, crosswinds,
+   * gravity torque, and cable-sheave gyroscope stabilization by deltaTime.
+   * @param {object} sim
+   * @param {{ steer: number, gyro: boolean } | number} input
+   * @param {number} deltaTime
+   */
+  function stepSimulation(sim, input, deltaTime) {
+    if (sim.state !== GAME_STATES.PLAYING) return;
 
     const dt = Math.min(Math.max(deltaTime, 0), 0.04);
     if (dt === 0) return;
@@ -42,137 +118,199 @@
     const steer = typeof input === 'number' ? input : (input && input.steer) || 0;
     const wantGyro = typeof input === 'object' && Boolean(input && input.gyro);
 
-    flight.elapsed += dt;
-    flight.progress = Math.min(1, flight.elapsed / flight.level.duration);
+    // 1. Tramway movement along the cable
+    const speedFactor = sim.gyroActive ? 0.96 : 1; // slight drag when high-RPM brake engages
+    sim.elapsed += dt;
+    sim.cableSpeed = (1 / sim.level.duration) * speedFactor;
+    sim.progress = Math.min(1, sim.progress + sim.cableSpeed * dt);
 
-    // Base oscillating valley wind + multi-frequency turbulence
-    const routeWind = Math.sin(flight.elapsed * 0.72) * flight.level.wind * 0.36;
-    const turbScale = flight.level.turbulence ?? flight.level.wind * 0.25;
+    // 2. Crosswind forces (ambient alpine crosswind + turbulence + gust zones)
+    const ambientCrosswind = Math.sin(sim.elapsed * 0.72) * sim.level.wind * 0.36;
+    const turbScale = sim.level.turbulence ?? sim.level.wind * 0.25;
     const turbulence =
-      (Math.sin(flight.elapsed * 2.15) * 0.65 + Math.cos(flight.elapsed * 3.7) * 0.35) *
+      (Math.sin(sim.elapsed * 2.15) * 0.65 + Math.cos(sim.elapsed * 3.7) * 0.35) *
       turbScale *
       0.55;
 
-    // Evaluate active gust zone
-    const activeGust = flight.level.gusts.find((zone) => {
-      const halfWidth = zone.width ?? 0.045;
-      return Math.abs(flight.progress - zone.at) < halfWidth;
+    const activeGust = (sim.level.gusts || []).find((zone) => {
+      const halfWidth = zone.width ?? 0.048;
+      return Math.abs(sim.progress - zone.at) < halfWidth;
     });
 
     let gustForce = 0;
     if (activeGust) {
-      const halfWidth = activeGust.width ?? 0.045;
-      const norm = Math.abs(flight.progress - activeGust.at) / halfWidth;
-      const envelope = Math.cos(norm * Math.PI * 0.5);
-      gustForce = activeGust.strength * Math.max(0, envelope);
+      const halfWidth = activeGust.width ?? 0.048;
+      const norm = Math.abs(sim.progress - activeGust.at) / halfWidth;
+      gustForce = activeGust.strength * Math.max(0, Math.cos(norm * Math.PI * 0.5));
     }
 
-    // Look ahead for upcoming gust telegraphing
-    const nextGust = flight.level.gusts.find((zone) => {
-      const dist = zone.at - flight.progress;
-      return dist > 0 && dist <= GUST_WARNING_RANGE;
+    const nextGust = (sim.level.gusts || []).find((zone) => {
+      const dist = zone.at - sim.progress;
+      return dist > 0 && dist <= PHYSICS_CONSTANTS.GUST_LOOKAHEAD;
     });
-    flight.upcomingGust = nextGust
+    sim.upcomingGust = nextGust
       ? {
-          distance: nextGust.at - flight.progress,
+          distance: nextGust.at - sim.progress,
           strength: Math.abs(nextGust.strength),
           direction: Math.sign(nextGust.strength) || 1
         }
       : null;
 
-    // Subtle pylon crossing pulse when trolley rolls over a tower pulley
-    let towerTorque = 0;
-    const towers = flight.level.towers ?? [0.23, 0.78];
-    for (let i = 0; i < towers.length; i++) {
-      const towerAt = towers[i];
-      if (!flight.crossedTowers.has(i) && flight.progress >= towerAt) {
-        flight.crossedTowers.add(i);
-        flight.towerBump = 1;
-        towerTorque = (i % 2 === 0 ? 1 : -1) * 0.22;
+    const rawWindForce = ambientCrosswind + gustForce + turbulence;
+    // Lateral wind pushes suspended platform proportional to cos(angle)
+    const crosswindTorque = rawWindForce * Math.max(0.35, Math.cos(sim.angle));
+    sim.crosswindForce = rawWindForce;
+    sim.gustForce = gustForce;
+    sim.windDirection = Math.sign(rawWindForce) || 1;
+    sim.windSpeed = Math.min(1, Math.abs(rawWindForce) / 1.35) * PHYSICS_CONSTANTS.MAX_WIND_SPEED;
+
+    // 3. External jolts (route hazards + support pylon joint shocks)
+    let joltImpulse = 0;
+    const jolts = sim.level.jolts || [];
+    for (let i = 0; i < jolts.length; i++) {
+      const jolt = jolts[i];
+      if (!sim.triggeredJolts.has(i) && sim.progress >= jolt.at) {
+        sim.triggeredJolts.add(i);
+        joltImpulse += jolt.impulse;
+        sim.cableSwayVelocity += Math.abs(jolt.impulse) * 0.085;
+        sim.activeJolt = {
+          label: jolt.label || 'EXTERNAL JOLT',
+          impulse: jolt.impulse,
+          timer: 1.35
+        };
       }
     }
-    flight.towerBump = Math.max(0, flight.towerBump - dt * 2.8);
 
-    const windForce = routeWind + gustForce + turbulence;
-    flight.windForce = windForce;
-    flight.gust = gustForce;
-    flight.gustDirection = Math.sign(windForce) || 1;
-    flight.wind = Math.min(1, Math.abs(windForce) / 1.35) * MAX_WIND_SPEED;
+    const nextJolt = jolts.find((jolt, idx) => {
+      if (sim.triggeredJolts.has(idx)) return false;
+      const dist = jolt.at - sim.progress;
+      return dist > 0 && dist <= PHYSICS_CONSTANTS.JOLT_LOOKAHEAD;
+    });
+    sim.upcomingJolt = nextJolt
+      ? {
+          label: nextJolt.label || 'JOLT AHEAD',
+          distance: nextJolt.at - sim.progress,
+          direction: Math.sign(nextJolt.impulse) || 1
+        }
+      : null;
 
-    // Gyro flywheel stabilization
-    flight.gyroActive = wantGyro && flight.gyroCharge > 0.03;
-    if (flight.gyroActive) {
-      flight.gyroCharge = Math.max(0, flight.gyroCharge - dt * 0.44);
-      flight.gyroSpin += dt * 24;
+    // Support pylon sheave joint micro-jolt
+    const towers = sim.level.towers || [0.25, 0.75];
+    for (let i = 0; i < towers.length; i++) {
+      if (!sim.crossedTowers.has(i) && sim.progress >= towers[i]) {
+        sim.crossedTowers.add(i);
+        const pylonKick = (i % 2 === 0 ? 1 : -1) * 0.19;
+        joltImpulse += pylonKick;
+        sim.cableSwayVelocity += 0.028;
+        if (!sim.activeJolt) {
+          sim.activeJolt = { label: 'PYLON SHEAVE JOINT', impulse: pylonKick, timer: 0.75 };
+        }
+      }
+    }
+
+    if (sim.activeJolt) {
+      sim.activeJolt.timer -= dt;
+      if (sim.activeJolt.timer <= 0) sim.activeJolt = null;
+    }
+
+    // 4. Dynamic cable sway (spring-damper driven by crosswind gusts and tramway span position)
+    const spanWave = getSpanFactor(sim.progress, towers);
+    const swayExcitation = (Math.abs(gustForce) * 0.05 + Math.abs(rawWindForce) * 0.015) * spanWave;
+    const swaySpring = -22.0 * sim.cableSway;
+    const swayDamper = -2.8 * sim.cableSwayVelocity;
+    sim.cableSwayVelocity += (swaySpring + swayDamper + swayExcitation * Math.sin(sim.elapsed * 4.4)) * dt;
+    sim.cableSway += sim.cableSwayVelocity * dt;
+    // Cable sway injects lateral/vertical coupling torque into the hanging platform
+    sim.swayTorque = sim.cableSwayVelocity * 2.15;
+
+    // 5. Gravity direction & pendulum restoring torque (downward g = 9.81 m/s^2)
+    // Gravity pulls the hanging platform toward vertical (angle = 0)
+    const gravityTorque = -(PHYSICS_CONSTANTS.GRAVITY / PHYSICS_CONSTANTS.ARM_LENGTH) * 0.56 * Math.sin(sim.angle);
+    sim.gravityTorque = gravityTorque;
+
+    // 6. Cable-sheave gyroscope stabilization
+    sim.gyroActive = wantGyro && sim.gyroCharge > 0.03;
+    const targetRpm = sim.gyroActive ? PHYSICS_CONSTANTS.BOOST_GYRO_RPM : PHYSICS_CONSTANTS.BASE_GYRO_RPM;
+    sim.gyroRpm += (targetRpm - sim.gyroRpm) * Math.min(1, dt * 8);
+
+    if (sim.gyroActive) {
+      sim.gyroCharge = Math.max(0, sim.gyroCharge - dt * 0.42);
     } else {
-      const stabilityBonus = getStability(flight) > 78 ? 0.09 : 0;
-      flight.gyroCharge = Math.min(1, flight.gyroCharge + dt * (0.14 + stabilityBonus));
-      flight.gyroSpin += dt * (4 + Math.abs(flight.angularVelocity) * 6);
+      const bonusRecharge = sim.stabilityPct > 78 ? 0.09 : 0;
+      sim.gyroCharge = Math.min(1, sim.gyroCharge + dt * (0.15 + bonusRecharge));
     }
+    sim.gyroSpin += dt * (sim.gyroRpm / 220);
 
-    const restoringForce = 1.05 * Math.sin(flight.angle);
-    const controlForce = steer * 3.45;
-    const damping = flight.gyroActive ? 4.35 : 1.58;
-    const gyroCentering = flight.gyroActive ? 1.9 * Math.sin(flight.angle) : 0;
+    // Gyroscope control torque (manual gimbal steering) + active flywheel dampening
+    const controlTorque = steer * 3.55;
+    const gyroDamping = sim.gyroActive ? 4.45 : 1.56;
+    const gyroAlignmentTorque = sim.gyroActive ? -1.95 * Math.sin(sim.angle) : 0;
+    sim.gyroTorque = controlTorque + gyroAlignmentTorque - sim.angularVelocity * gyroDamping;
 
-    const netTorque =
-      windForce +
-      controlForce +
-      towerTorque -
-      restoringForce -
-      gyroCentering -
-      flight.angularVelocity * damping;
+    // 7. Integrate platform angular velocity & tilt angle
+    const netAcceleration = crosswindTorque + sim.swayTorque + gravityTorque + sim.gyroTorque;
+    sim.angularVelocity += netAcceleration * dt + joltImpulse;
+    sim.angle += sim.angularVelocity * dt;
 
-    flight.angularVelocity += netTorque * dt;
-    flight.angle += flight.angularVelocity * dt;
+    // 8. Update stability percentage & score
+    sim.stabilityPct = getStability(sim);
+    sim.stabilitySum += sim.stabilityPct;
+    sim.sampleCount += 1;
+    sim.maxTilt = Math.max(sim.maxTilt, Math.abs(sim.angle));
 
-    // Telemetry and score accumulation
-    const stability = getStability(flight);
-    flight.stabilitySum += stability;
-    flight.sampleCount += 1;
-    flight.maxTilt = Math.max(flight.maxTilt, Math.abs(flight.angle));
+    const gustBonus = Math.abs(gustForce) > 0.22 ? 1.8 : 1;
+    const stabilityMult = sim.stabilityPct > 75 ? 1.5 : sim.stabilityPct > 45 ? 1 : 0.4;
+    sim.score += Math.round(dt * 100 * stabilityMult * gustBonus);
 
-    const gustBonus = Math.abs(gustForce) > 0.25 ? 1.8 : 1;
-    const stabilityMultiplier = stability > 75 ? 1.5 : stability > 45 ? 1 : 0.4;
-    flight.score += Math.round(dt * 100 * stabilityMultiplier * gustBonus);
-
-    if (Math.abs(flight.angle) > MAX_TILT) {
-      flight.status = 'crashed';
-    } else if (flight.progress >= 1) {
-      flight.status = 'complete';
+    // 9. Win & Lose conditions
+    if (Math.abs(sim.angle) >= PHYSICS_CONSTANTS.MAX_TILT) {
+      sim.stabilityPct = 0;
+      sim.loseReason = sim.activeJolt
+        ? `Platform capsized after ${sim.activeJolt.label.toLowerCase()}.`
+        : 'Platform tilt exceeded safe cable-sheave limit.';
+      transitionState(sim, GAME_STATES.LOST);
+    } else if (sim.progress >= 1) {
+      transitionState(sim, GAME_STATES.WON);
     }
   }
 
-  function getStability(flight) {
-    return Math.max(0, Math.round((1 - Math.abs(flight.angle) / MAX_TILT) * 100));
+  function getSpanFactor(progress, towers) {
+    const anchors = [0, ...towers, 1];
+    for (let i = 0; i < anchors.length - 1; i++) {
+      if (progress >= anchors[i] && progress <= anchors[i + 1]) {
+        const span = Math.max(0.001, anchors[i + 1] - anchors[i]);
+        const t = (progress - anchors[i]) / span;
+        return Math.sin(t * Math.PI);
+      }
+    }
+    return 0;
   }
 
-  function getAverageStability(flight) {
-    if (!flight.sampleCount) return 100;
-    return Math.round(flight.stabilitySum / flight.sampleCount);
+  function getStability(sim) {
+    return Math.max(0, Math.round((1 - Math.abs(sim.angle) / PHYSICS_CONSTANTS.MAX_TILT) * 100));
   }
 
-  function getWindSpeed(flight) {
-    return Math.round(flight.wind);
+  function getAverageStability(sim) {
+    if (!sim.sampleCount) return 100;
+    return Math.round(sim.stabilitySum / sim.sampleCount);
   }
 
-  function getMaxTilt() {
-    return MAX_TILT;
+  function getWindSpeed(sim) {
+    return Math.round(sim.windSpeed);
   }
 
-  function getMaxWindSpeed() {
-    return MAX_WIND_SPEED;
-  }
-
-  function calculateStars(flight) {
-    if (flight.status !== 'complete' && flight.status !== 'result') return 0;
-    const avg = getAverageStability(flight);
+  function calculateStars(sim) {
+    if (sim.state !== GAME_STATES.WON) return 0;
+    const avg = getAverageStability(sim);
     if (avg >= 82) return 3;
     if (avg >= 62) return 2;
     return 1;
   }
 
-  function getCableSagOffset(progress, towers = [0.23, 0.78], sag = 0.035) {
+  /**
+   * Computes vertical cable offset (catenary sag + dynamic cable sway) at progress p.
+   */
+  function getCableOffset(progress, towers = [0.25, 0.75], sag = 0.035, cableSway = 0) {
     const anchors = [0, ...towers, 1];
     for (let i = 0; i < anchors.length - 1; i++) {
       const start = anchors[i];
@@ -180,21 +318,23 @@
       if (progress >= start && progress <= end) {
         const span = Math.max(0.001, end - start);
         const t = (progress - start) / span;
-        return Math.sin(t * Math.PI) * sag * (span / 0.5);
+        const wave = Math.sin(t * Math.PI);
+        return wave * (sag * (span / 0.5) + cableSway);
       }
     }
     return 0;
   }
 
   GyroCable.Physics = {
-    createFlight,
-    updateFlight,
+    GAME_STATES,
+    PHYSICS_CONSTANTS,
+    createSimulation,
+    transitionState,
+    stepSimulation,
     getStability,
     getAverageStability,
     getWindSpeed,
-    getMaxTilt,
-    getMaxWindSpeed,
     calculateStars,
-    getCableSagOffset
+    getCableOffset
   };
 })(window);
