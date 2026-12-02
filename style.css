@@ -738,6 +738,48 @@ button { color: inherit; }
   border-color: rgba(251, 191, 36, .72);
   color: #fde68a;
 }
+.storm-stage-card {
+  min-width: 158px;
+  border-color: rgba(248, 113, 113, .42);
+}
+.storm-stage-card[hidden] { display: none; }
+.storm-stage-card.is-warning {
+  border-color: rgba(251, 191, 36, .88);
+  box-shadow: 0 0 14px rgba(251, 191, 36, .34);
+  animation: hudPulse 1s ease-in-out infinite;
+}
+.storm-stage-card.is-stage-2 { border-color: rgba(125, 211, 252, .62); }
+.storm-stage-card.is-stage-3 {
+  border-color: rgba(248, 113, 113, .82);
+  box-shadow: 0 0 12px rgba(248, 113, 113, .28);
+}
+.storm-stage-name {
+  margin-top: 2px;
+  font: 600 7.5px var(--mono);
+  letter-spacing: .04em;
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+.storm-segments {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-top: 5px;
+}
+.storm-seg {
+  height: 4px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(148, 190, 232, .16);
+}
+.storm-seg i {
+  display: block;
+  width: 0%;
+  height: 100%;
+  background: var(--blue-bright);
+  transition: width .08s linear, background .15s;
+}
+.plat-card.is-clamped { opacity: .62; border-style: dashed; }
 .hud-gravity-arrow {
   display: inline-block;
   color: #93c5fd;

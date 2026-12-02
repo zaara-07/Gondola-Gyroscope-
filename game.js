@@ -289,13 +289,21 @@
       const prevGravityShifts = sim.gravityShiftCount || 0;
       const hadGravityWarning = Boolean(sim.upcomingGravityShift);
       const hadGustWarning = Boolean(sim.upcomingGust);
+      const hadStormWarning = Boolean(sim.upcomingStormStage);
+      const prevStormStage = sim.stormStage || 0;
 
       stepSimulation(sim, input, dt);
 
       if ((sim.gravityShiftCount || 0) > prevGravityShifts) {
         sound.playGravityShift();
-      } else if ((!hadGravityWarning && sim.upcomingGravityShift) || (!hadGustWarning && sim.upcomingGust)) {
+      } else if (
+        (!hadGravityWarning && sim.upcomingGravityShift) ||
+        (!hadGustWarning && sim.upcomingGust) ||
+        (!hadStormWarning && sim.upcomingStormStage)
+      ) {
         sound.playGravityWarning();
+      } else if ((sim.stormStage || 0) > prevStormStage) {
+        sound.playGravityShift();
       } else if (sim.triggeredJolts.size > prevJolts) {
         sound.playJolt();
       } else if (sim.crossedTowers.size > prevTowers) {
@@ -1697,6 +1705,38 @@
         ctx.fillText('G', point.x, y + 0.5);
         ctx.restore();
       });
+
+      // Summit Storm stage transition gates along route (Stage 2 at 34%, Stage 3 at 68%)
+      if (currentSim.level.summitStorm && Array.isArray(currentSim.level.stormStages)) {
+        currentSim.level.stormStages.slice(1).forEach((st) => {
+          const topP = currentSim.platforms && currentSim.platforms[0]
+            ? cablePoint(w, h, st.start, currentSim, currentSim.platforms[0])
+            : cablePoint(w, h, st.start, currentSim);
+          const botP = currentSim.platforms && currentSim.platforms[2]
+            ? cablePoint(w, h, st.start, currentSim, currentSim.platforms[2])
+            : topP;
+          const reached = currentSim.progress >= st.start;
+          const warning = !reached && currentSim.progress >= st.warnAt;
+          ctx.save();
+          ctx.setLineDash([3, 3]);
+          ctx.strokeStyle = reached
+            ? 'rgba(125, 211, 252, 0.25)'
+            : warning
+              ? 'rgba(251, 191, 36, 0.85)'
+              : 'rgba(148, 190, 232, 0.42)';
+          ctx.lineWidth = warning ? 1.8 : 1.1;
+          ctx.beginPath();
+          ctx.moveTo(topP.x, topP.y - 18);
+          ctx.lineTo(botP.x, botP.y + 18);
+          ctx.stroke();
+
+          ctx.font = '700 8px "DM Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = reached ? 'rgba(148, 190, 232, 0.45)' : warning ? '#fde68a' : '#bae6fd';
+          ctx.fillText(`STG ${st.stage}`, topP.x, topP.y - 24);
+          ctx.restore();
+        });
+      }
     }
 
     function drawWindAndParticles(w, h, currentSim, dt, time) {
@@ -1884,8 +1924,8 @@
           ctx.font = '700 8.5px "DM Mono", monospace';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#f8fafc';
-          ctx.fillText(`${slot.keyHint}:${slot.id} ${stab}%`, cable.x, badgeY - 1.2);
+          ctx.fillStyle = slot.clamped ? '#94a3b8' : '#f8fafc';
+          ctx.fillText(slot.clamped ? `${slot.keyHint}:${slot.id} LOCK` : `${slot.keyHint}:${slot.id} ${stab}%`, cable.x, badgeY - 1.2);
           ctx.restore();
         });
         return;

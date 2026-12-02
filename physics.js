@@ -119,6 +119,19 @@
   function buildRouteGusts(level) {
     const base = level && level.gusts ? level.gusts : [];
     if (!level || !level.windRandomized) return base;
+    if (level.summitStorm) {
+      // Preserve staged Summit Storm gust pacing while randomizing sign cleanly
+      return base.map((g, i) => {
+        const dir = i === 0 ? (Math.random() < 0.5 ? -1 : 1) : (i % 2 === 0 ? -1 : 1) * (Math.random() < 0.7 ? 1 : -1);
+        const mag = Math.abs(g.strength);
+        return {
+          at: clamp(g.at + (Math.random() - 0.5) * 0.025, 0.12, 0.93),
+          width: g.width || 0.045,
+          strength: (dir || 1) * mag,
+          label: g.label || GUST_NAMES[i % GUST_NAMES.length]
+        };
+      });
+    }
     const slots = [0.17, 0.36, 0.55, 0.73, 0.89];
     let dir = Math.random() < 0.5 ? 1 : -1;
     return slots.map((slotAt, i) => {
@@ -206,6 +219,13 @@
       elapsed: 0,
       timeRemaining: level && level.timeLimit ? level.timeLimit : null,
       objectives: [],
+      stormStage: level && level.summitStorm ? 1 : 0,
+      stormStageLabel: level && level.summitStorm && level.stormStages ? level.stormStages[0].label : '',
+      stormStageProgress: 0,
+      upcomingStormStage: level && level.summitStorm && level.stormStages
+        ? { stage: 1, label: level.stormStages[0].label, warning: level.stormStages[0].warning }
+        : null,
+      stormBannerTimer: level && level.summitStorm ? 2.1 : 0,
 
       // Platform rotation, tilt & momentum kinematics
       angle: 0,
@@ -314,32 +334,84 @@
 
     // Count discrete valid player actions (NOT animation frames) for 90 deg CW gravity shifts
     const shiftInterval = sim.level.gravityShiftActions || 0;
+    const allowActionGravityShift = !sim.level.summitStorm || sim.stormStage >= 2;
     if (typeof input === 'object' && typeof input.actionSeq === 'number') {
       if (input.actionSeq > sim.lastActionSeq) {
         const deltaActions = input.actionSeq - sim.lastActionSeq;
         sim.lastActionSeq = input.actionSeq;
-        for (let a = 0; a < deltaActions; a++) {
-          sim.playerActions += 1;
-          if (shiftInterval > 0 && sim.playerActions % shiftInterval === 0) {
-            sim.gravityShiftCount += 1;
-            sim.gravityStep = sim.gravityShiftCount % 4;
-            const nextDir = GRAVITY_DIRECTIONS[sim.gravityStep];
-            sim.gravityDirection = { x: nextDir.x, y: nextDir.y };
-            sim.gravityLabel = nextDir.label;
-            sim.gravityDegrees = nextDir.degrees;
-            sim.gravityShiftBannerTimer = 1.65;
-            sim.cableSwayVelocity += 0.032;
+        if (allowActionGravityShift) {
+          for (let a = 0; a < deltaActions; a++) {
+            sim.playerActions += 1;
+            if (shiftInterval > 0 && sim.playerActions % shiftInterval === 0) {
+              sim.gravityShiftCount += 1;
+              sim.gravityStep = sim.gravityShiftCount % 4;
+              const nextDir = GRAVITY_DIRECTIONS[sim.gravityStep];
+              sim.gravityDirection = { x: nextDir.x, y: nextDir.y };
+              sim.gravityLabel = nextDir.label;
+              sim.gravityDegrees = nextDir.degrees;
+              sim.gravityShiftBannerTimer = 1.65;
+              sim.cableSwayVelocity += 0.032;
+            }
           }
-        }
-        if (shiftInterval > 0) {
-          const rem = sim.playerActions % shiftInterval;
-          sim.actionsUntilShift = rem === 0 ? shiftInterval : shiftInterval - rem;
+          if (shiftInterval > 0) {
+            const rem = sim.playerActions % shiftInterval;
+            sim.actionsUntilShift = rem === 0 ? shiftInterval : shiftInterval - rem;
+          }
         }
       }
     }
 
     if (sim.gravityShiftBannerTimer > 0) {
       sim.gravityShiftBannerTimer = Math.max(0, sim.gravityShiftBannerTimer - frameDt);
+    }
+    if (sim.stormBannerTimer > 0) {
+      sim.stormBannerTimer = Math.max(0, sim.stormBannerTimer - frameDt);
+    }
+
+    // Summit Storm 3-stage progression & short pre-stage warnings
+    if (sim.level.summitStorm && Array.isArray(sim.level.stormStages)) {
+      const stages = sim.level.stormStages;
+      let activeStageObj = stages[0];
+      for (let s = 0; s < stages.length; s++) {
+        if (sim.progress >= stages[s].start) activeStageObj = stages[s];
+      }
+      if (activeStageObj.stage !== sim.stormStage) {
+        sim.stormStage = activeStageObj.stage;
+        sim.stormStageLabel = activeStageObj.label;
+        sim.stormBannerTimer = 2.4;
+        // Stage 2 immediately introduces a 90 deg CW gravity shift and unclamps Platforms B & C
+        if (sim.stormStage === 2) {
+          sim.gravityShiftCount += 1;
+          sim.gravityStep = sim.gravityShiftCount % 4;
+          const nextDir = GRAVITY_DIRECTIONS[sim.gravityStep];
+          sim.gravityDirection = { x: nextDir.x, y: nextDir.y };
+          sim.gravityLabel = nextDir.label;
+          sim.gravityDegrees = nextDir.degrees;
+          sim.gravityShiftBannerTimer = 1.8;
+          sim.cableSwayVelocity += 0.035;
+        }
+      } else {
+        sim.stormStageLabel = activeStageObj.label;
+      }
+      const span = Math.max(0.01, activeStageObj.end - activeStageObj.start);
+      sim.stormStageProgress = clamp((sim.progress - activeStageObj.start) / span, 0, 1);
+
+      const nextStageObj = stages.find((st) => st.stage === sim.stormStage + 1);
+      if (sim.stormStage === 1 && sim.elapsed < 2.6) {
+        sim.upcomingStormStage = {
+          stage: 1,
+          label: activeStageObj.label,
+          warning: activeStageObj.warning
+        };
+      } else if (nextStageObj && sim.progress >= nextStageObj.warnAt && sim.progress < nextStageObj.start) {
+        sim.upcomingStormStage = {
+          stage: nextStageObj.stage,
+          label: nextStageObj.label,
+          warning: nextStageObj.warning
+        };
+      } else {
+        sim.upcomingStormStage = null;
+      }
     }
 
     // Scheduled major gravity rotations along route (e.g. Level 2: Gravity Rotation)
@@ -375,7 +447,7 @@
         distance: nextScheduled.at - sim.progress,
         byAction: false
       };
-    } else if (shiftInterval > 0 && sim.actionsUntilShift === 1) {
+    } else if (shiftInterval > 0 && allowActionGravityShift && sim.actionsUntilShift === 1) {
       const nextStep = (sim.gravityStep + 1) % 4;
       const targetDir = GRAVITY_DIRECTIONS[nextStep];
       sim.upcomingGravityShift = {
@@ -487,8 +559,11 @@
     }
 
     // Cable oscillation (per-platform independent sway frequency & amplitude)
+    const stageSwayMult = sim.level.summitStorm
+      ? (sim.stormStage === 1 ? 0.85 : sim.stormStage === 2 ? 1.15 : 1.55)
+      : 1;
     const swaySpeed = (unit.swayFreq ?? 1) * (sim.level.swaySpeedScale ?? 1);
-    const swayAmp = (unit.swayAmp ?? 1) * (sim.level.swayAmpScale ?? 1);
+    const swayAmp = (unit.swayAmp ?? 1) * (sim.level.swayAmpScale ?? 1) * stageSwayMult;
     const windIntensityRatio = Math.min(1.4, sim.windSpeed / C.MAX_WIND_SPEED);
     const windCoupling = sim.level.windCoupledSway ? (0.45 + 1.45 * windIntensityRatio) : 1;
     const spanWave = getSpanFactor(unit.progress, towers);
@@ -651,9 +726,25 @@
     // 3. Limited Gyroscope Energy Pool (stabilization consumes energy; boost adds extra drain; idle regenerates)
     const steerEffort = Math.abs(rawSteer);
     const isSteering = steerEffort >= 0.05;
-    const steerDrainRate = sim.level.gyroSteerDrainRate ?? 0.13;
-    const boostDrainRate = sim.level.gyroDrainRate ?? 0.34;
-    const rechargeRate = sim.level.gyroRechargeRate ?? 0.17;
+    let steerDrainRate = sim.level.gyroSteerDrainRate ?? 0.13;
+    let boostDrainRate = sim.level.gyroDrainRate ?? 0.34;
+    let rechargeRate = sim.level.gyroRechargeRate ?? 0.17;
+    if (sim.level.summitStorm) {
+      if (sim.stormStage === 1) {
+        steerDrainRate = 0.06;
+        boostDrainRate = 0.22;
+        rechargeRate = 0.24;
+      } else if (sim.stormStage === 2) {
+        steerDrainRate = 0.10;
+        boostDrainRate = 0.32;
+        rechargeRate = 0.18;
+      } else {
+        // Stage 3: Strict limited gyroscope energy management under storm gusts
+        steerDrainRate = 0.14;
+        boostDrainRate = 0.42;
+        rechargeRate = 0.13;
+      }
+    }
     sim.gyroActive = wantGyro && sim.gyroCharge > 0.03;
     sim.gyroSteerConsuming = isSteering && sim.gyroCharge > 0.01;
 
@@ -683,10 +774,29 @@
 
     if (sim.triplePlatform && sim.platforms.length === 3) {
       // Interconnected triple-cable junction physics (A, B, C)
-      const avgAngle = (sim.platforms[0].angle + sim.platforms[1].angle + sim.platforms[2].angle) / 3;
+      // In Summit Storm Stage 1, Platforms B & C hold in standby clamp until Stage 2 unclamps them!
+      const stormStage1Clamp = Boolean(sim.level.summitStorm && sim.stormStage < 2);
+      const avgAngle = stormStage1Clamp
+        ? sim.platforms[0].angle
+        : (sim.platforms[0].angle + sim.platforms[1].angle + sim.platforms[2].angle) / 3;
       for (let i = 0; i < sim.platforms.length; i++) {
         const slot = sim.platforms[i];
         slot.progress = clamp(sim.progress + (slot.progressOffset || 0) * (1 - sim.progress), 0, 1);
+        slot.clamped = stormStage1Clamp && i > 0;
+        if (slot.clamped) {
+          slot.angle *= Math.max(0, 1 - dt * 10);
+          slot.angularVelocity = 0;
+          slot.angularAcceleration = 0;
+          slot.platformMomentum = 0;
+          slot.smoothedSteer = 0;
+          slot.cableSway *= Math.max(0, 1 - dt * 8);
+          slot.cableSwayVelocity = 0;
+          slot.stabilityPct = 100;
+          slot.activeJolt = null;
+          slot.upcomingJolt = null;
+          if (slot.platform) slot.platform.sheaveSpin += sim.cableSpeed * dt * 62;
+          continue;
+        }
         const isSelected = i === sim.activePlatformIndex;
         const couplingTorque = (avgAngle - slot.angle) * 0.14;
         integratePlatformUnit(

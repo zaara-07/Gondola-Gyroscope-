@@ -335,13 +335,40 @@
     {
       id: 'ultimate-mountain',
       number: 5,
-      name: 'Extreme Mountain Summit',
+      name: 'Summit Storm',
       theme: 'Extreme Mountain Summit',
       elevation: '4,480 M',
-      difficulty: 'LEVEL 5 • FINAL EXAM',
-      duration: 44,
-      timeLimit: 58,
+      difficulty: 'FINAL • SUMMIT STORM',
+      duration: 46,
+      timeLimit: 62,
       finalExam: true,
+      summitStorm: true,
+      stormStages: [
+        {
+          stage: 1,
+          start: 0.00,
+          end: 0.34,
+          warnAt: 0.00,
+          label: 'CROSSWINDS & JOLTS',
+          warning: '⚠ STAGE 1: STRONG CROSSWINDS & MODERATE JOLTS'
+        },
+        {
+          stage: 2,
+          start: 0.34,
+          end: 0.68,
+          warnAt: 0.27,
+          label: 'GRAVITY & MULTI-PLATFORM',
+          warning: '⚠ STAGE 2 INCOMING: GRAVITY SHIFTS & PLATFORMS B/C ACTIVE!'
+        },
+        {
+          stage: 3,
+          start: 0.68,
+          end: 1.00,
+          warnAt: 0.61,
+          label: 'GUSTS, SWAY & LIMITED GYRO',
+          warning: '⚠ STAGE 3 INCOMING: COMBINED GUSTS, HEAVY SWAY & LOW GYRO!'
+        }
+      ],
       wind: 0.64,
       windVariable: true,
       windProgressive: true,
@@ -378,9 +405,10 @@
           swayAmp: 1.05,
           progressOffset: 0.01,
           jolts: [
-            { at: 0.20, impulse: 0.44, label: 'A: SUMMIT RIDGE JOLT' },
+            { at: 0.14, impulse: 0.38, label: 'A: RIDGE ENTRY JOLT' },
+            { at: 0.25, impulse: -0.42, label: 'A: MODERATE CROSS-JOLT' },
             { at: 0.52, impulse: -0.48, label: 'A: SHEAVE TORQUE SNAP' },
-            { at: 0.80, impulse: 0.46, label: 'A: CREST SQUALL IMPACT' }
+            { at: 0.80, impulse: 0.46, label: 'A: SUMMIT SQUALL IMPACT' }
           ]
         },
         {
@@ -395,9 +423,9 @@
           swayAmp: 1.32,
           progressOffset: 0.06,
           jolts: [
-            { at: 0.29, impulse: -0.46, label: 'B: ICE SLAB SHOCK' },
-            { at: 0.61, impulse: 0.50, label: 'B: HARMONIC CABLE JOLT' },
-            { at: 0.86, impulse: -0.45, label: 'B: DOCKING GATE KICK' }
+            { at: 0.43, impulse: -0.46, label: 'B: GRAVITY RELEASE JOLT' },
+            { at: 0.61, impulse: 0.48, label: 'B: HARMONIC CABLE JOLT' },
+            { at: 0.86, impulse: -0.45, label: 'B: STORM GATE KICK' }
           ]
         },
         {
@@ -412,26 +440,25 @@
           swayAmp: 1.44,
           progressOffset: -0.04,
           jolts: [
-            { at: 0.15, impulse: 0.42, label: 'C: GALE ENTRY JOLT' },
-            { at: 0.42, impulse: -0.47, label: 'C: UPDRAFT SHEAR SNAP' },
-            { at: 0.71, impulse: 0.49, label: 'C: LOWER SPAN RESONANCE' }
+            { at: 0.40, impulse: 0.42, label: 'C: JUNCTION UNCLAMP JOLT' },
+            { at: 0.59, impulse: -0.47, label: 'C: UPDRAFT SHEAR SNAP' },
+            { at: 0.74, impulse: 0.49, label: 'C: STORM SPAN RESONANCE' }
           ]
         }
       ],
       gusts: [
-        { at: 0.15, width: 0.044, strength: -0.70, label: 'RIDGE ENTRY GALE' },
-        { at: 0.34, width: 0.046, strength: 0.80, label: 'GRAVITY SHEAR SQUALL' },
-        { at: 0.54, width: 0.048, strength: -0.88, label: 'SUMMIT PASS BLAST' },
-        { at: 0.73, width: 0.046, strength: 0.94, label: 'APEX CROSS-GUST' },
-        { at: 0.89, width: 0.044, strength: -0.96, label: 'FINAL SUMMIT STORM' }
+        { at: 0.19, width: 0.044, strength: -0.68, label: 'STAGE 1 CROSS-GALE' },
+        { at: 0.48, width: 0.046, strength: 0.80, label: 'STAGE 2 GRAVITY SQUALL' },
+        { at: 0.74, width: 0.048, strength: -0.92, label: 'SUMMIT STORM BLAST' },
+        { at: 0.89, width: 0.046, strength: 0.96, label: 'APEX STORM VORTEX' }
       ],
       jolts: [
-        { at: 0.20, impulse: 0.44, label: 'A: SUMMIT RIDGE JOLT' },
-        { at: 0.42, impulse: -0.47, label: 'C: UPDRAFT SHEAR SNAP' },
-        { at: 0.61, impulse: 0.50, label: 'B: HARMONIC CABLE JOLT' }
+        { at: 0.14, impulse: 0.38, label: 'A: RIDGE ENTRY JOLT' },
+        { at: 0.43, impulse: -0.46, label: 'B: GRAVITY RELEASE JOLT' },
+        { at: 0.74, impulse: 0.49, label: 'C: STORM SPAN RESONANCE' }
       ],
-      subtitle: 'Final Exam: 3 platforms, 90° CW gravity shifts, gales, jolts & 58s clock.',
-      weather: 'EXTREME SUMMIT • 4,480 M',
+      subtitle: '3-stage Summit Storm: crosswinds/jolts, gravity + 3 platforms, gusts/sway/energy.',
+      weather: 'SUMMIT STORM • 4,480 M',
       color: '#f87171',
       palette: {
         skyTop: '#09111c',

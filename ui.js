@@ -619,13 +619,14 @@
             const tiltEl = byId(`plat-tilt-${i}`);
             if (card && stabEl && fillEl && tiltEl) {
               card.classList.toggle('is-selected', isSel);
-              card.classList.toggle('is-danger', pStab < 40);
-              card.classList.toggle('is-warning', pStab >= 40 && (pStab < 65 || Boolean(p.activeJolt)));
-              stabEl.textContent = `${pStab}%`;
-              stabEl.style.color = pColor;
+              card.classList.toggle('is-clamped', Boolean(p.clamped));
+              card.classList.toggle('is-danger', !p.clamped && pStab < 40);
+              card.classList.toggle('is-warning', !p.clamped && pStab >= 40 && (pStab < 65 || Boolean(p.activeJolt)));
+              stabEl.textContent = p.clamped ? 'LOCK' : `${pStab}%`;
+              stabEl.style.color = p.clamped ? '#94a3b8' : pColor;
               fillEl.style.width = `${pStab}%`;
-              fillEl.style.background = pColor;
-              tiltEl.textContent = `${pDeg.toFixed(1)}°`;
+              fillEl.style.background = p.clamped ? '#475569' : pColor;
+              tiltEl.textContent = p.clamped ? 'STG 2' : `${pDeg.toFixed(1)}°`;
             }
 
             const pill = byId(`panel-plat-${i}`);
@@ -682,6 +683,34 @@
           }
         }
 
+        const stormHud = byId('storm-stage-hud');
+        const isStorm = Boolean(sim.level.summitStorm && sim.stormStage > 0);
+        if (stormHud) {
+          stormHud.hidden = !isStorm;
+          if (isStorm) {
+            const st = sim.stormStage;
+            const stPct = Math.round((sim.stormStageProgress || 0) * 100);
+            const hasWarn = Boolean(sim.upcomingStormStage);
+            stormHud.classList.toggle('is-warning', hasWarn);
+            stormHud.classList.toggle('is-stage-2', st === 2 && !hasWarn);
+            stormHud.classList.toggle('is-stage-3', st === 3 && !hasWarn);
+            const stTitle = byId('storm-stage-title');
+            const stPctEl = byId('storm-stage-pct');
+            const stNameEl = byId('storm-stage-name');
+            if (stTitle) stTitle.textContent = `STAGE ${st}/3`;
+            if (stPctEl) stPctEl.textContent = `${stPct}%`;
+            if (stNameEl) stNameEl.textContent = sim.stormStageLabel || `STAGE ${st}`;
+            for (let s = 1; s <= 3; s++) {
+              const segEl = byId(`storm-seg-${s}`);
+              if (segEl) {
+                const wPct = s < st ? 100 : s === st ? stPct : 0;
+                segEl.style.width = `${wPct}%`;
+                segEl.style.background = s === 3 ? 'var(--danger)' : s === 2 ? 'var(--blue-bright)' : '#38bdf8';
+              }
+            }
+          }
+        }
+
         // Dynamic Current Objective HUD readout
         let objectiveText = `Reach ${sim.level.name} Summit (${Math.round(sim.progress * 100)}%)`;
         if (sim.state === GAME_STATES.READY) {
@@ -694,6 +723,8 @@
           objectiveText = 'Simulation paused — press P to resume';
         } else if (sim.gravityShiftBannerTimer > 0) {
           objectiveText = `Gravity shifted (${gravLabel} ${gravDeg}°) — stabilize platforms!`;
+        } else if (sim.upcomingStormStage) {
+          objectiveText = sim.upcomingStormStage.warning;
         } else if (sim.upcomingGravityShift) {
           objectiveText = `⚠ WARNING: Gravity shifting to ${sim.upcomingGravityShift.label} (${sim.upcomingGravityShift.degrees}°)`;
         } else if (sim.activeJolt) {
@@ -830,7 +861,17 @@
         }
 
         const gustAlert = byId('gust-alert');
-        if (sim.state === GAME_STATES.PLAYING && sim.gravityShiftBannerTimer > 0) {
+        if (sim.state === GAME_STATES.PLAYING && sim.upcomingStormStage && sim.upcomingStormStage.stage > 1) {
+          gustAlert.hidden = false;
+          gustAlert.classList.add('is-warning');
+          gustAlert.classList.remove('is-active', 'is-jolt', 'is-gravity');
+          byId('gust-alert-text').textContent = sim.upcomingStormStage.warning;
+        } else if (sim.state === GAME_STATES.PLAYING && sim.stormBannerTimer > 0 && sim.level.summitStorm) {
+          gustAlert.hidden = false;
+          gustAlert.classList.add(sim.stormStage === 3 ? 'is-jolt' : 'is-gravity');
+          gustAlert.classList.remove('is-active', 'is-warning');
+          byId('gust-alert-text').textContent = `SUMMIT STORM • STAGE ${sim.stormStage}/3: ${sim.stormStageLabel}`;
+        } else if (sim.state === GAME_STATES.PLAYING && sim.gravityShiftBannerTimer > 0) {
           gustAlert.hidden = false;
           gustAlert.classList.add('is-gravity');
           gustAlert.classList.remove('is-active', 'is-jolt', 'is-warning');
