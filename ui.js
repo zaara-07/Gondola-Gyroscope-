@@ -490,6 +490,23 @@
         }
         byId('hud-wind-card')?.classList.toggle('is-gusting', gustActive);
 
+        const forecast = sim.windForecast || { direction: sim.windDirection || 1, speed: windSpeed, trend: 'STEADY' };
+        const fArrow = forecast.speed < 2 ? '•' : forecast.direction < 0 ? '←' : '→';
+        const fSpeed = Math.round(forecast.speed);
+        const fShortTrend = {
+          GUST: 'GUST',
+          REVERSING: 'REV',
+          SURGING: 'SURGE',
+          EASING: 'EASE',
+          STEADY: 'NEXT'
+        }[forecast.trend] || 'NEXT';
+        const hudForecastEl = byId('hud-wind-forecast');
+        if (hudForecastEl) {
+          hudForecastEl.textContent = `${fShortTrend} ${fArrow} ${fSpeed}`;
+          hudForecastEl.classList.toggle('is-gust', forecast.trend === 'GUST');
+          hudForecastEl.classList.toggle('is-warning', forecast.trend === 'REVERSING' || forecast.trend === 'SURGING');
+        }
+
         byId('hud-sway-value').textContent = `${swayCm}cm`;
         byId('hud-sway-dot').style.left = `${50 + swaySigned * 42}%`;
 
@@ -529,6 +546,14 @@
         }
 
         byId('score-value').textContent = String(sim.score);
+        const windBonus = Math.round(sim.windBonusPoints || 0);
+        const bonusActive = Boolean(sim.windMasteryActive);
+        byId('hud-score-card')?.classList.toggle('is-wind-bonus', bonusActive);
+        const windBonusEl = byId('hud-wind-bonus');
+        if (windBonusEl) {
+          windBonusEl.hidden = !bonusActive && windBonus <= 0;
+          windBonusEl.textContent = bonusActive ? `+${windBonus} WIND ✦` : `+${windBonus} WIND`;
+        }
         byId('timer-value').textContent = formatTime(sim.elapsed);
 
         // Dynamic Current Objective HUD readout
@@ -628,9 +653,17 @@
         byId('wind-vane').style.transform = `rotate(${windSpeed < 2 ? 0 : sim.windDirection < 0 ? -90 : 90}deg)`;
 
         byId('sway-value').textContent = `${swayCm} cm`;
+        const panelForecastEl = byId('wind-forecast');
+        if (panelForecastEl) {
+          panelForecastEl.textContent = `${forecast.trend} ${fArrow} ${fSpeed} km/h`;
+          panelForecastEl.classList.toggle('is-gust', forecast.trend === 'GUST');
+          panelForecastEl.classList.toggle('is-warning', forecast.trend === 'REVERSING' || forecast.trend === 'SURGING');
+        }
 
         if (sim.activeJolt) {
           byId('wind-caption').textContent = `${sim.activeJolt.label}! Stabilize platform tilt.`;
+        } else if (bonusActive) {
+          byId('wind-caption').textContent = `STRONG-WIND MASTERY! +110 pts/s & boosted gyro recharge.`;
         } else if (gustActive) {
           byId('wind-caption').textContent = `CROSSWIND GUST ${sim.gustForce < 0 ? 'LEFT' : 'RIGHT'}! Counter-steer ${sim.gustForce < 0 ? 'RIGHT →' : '← LEFT'}.`;
         } else {

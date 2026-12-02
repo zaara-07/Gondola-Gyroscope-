@@ -579,6 +579,31 @@ button { color: inherit; }
   border-color: rgba(251, 191, 36, .7);
   box-shadow: 0 0 12px rgba(251, 191, 36, .24);
 }
+.hud-wind-forecast {
+  margin-top: 2px;
+  font: 600 7.5px var(--mono);
+  letter-spacing: .04em;
+  color: #93c5fd;
+  white-space: nowrap;
+}
+.hud-wind-forecast.is-warning {
+  color: var(--amber);
+}
+.hud-wind-forecast.is-gust {
+  color: #fda4af;
+}
+.hud-wind-bonus {
+  display: block;
+  margin-top: 2px;
+  font: 600 7.5px var(--mono);
+  letter-spacing: .04em;
+  color: #34d399;
+  white-space: nowrap;
+}
+.score-card.is-wind-bonus {
+  border-color: rgba(52, 211, 153, .72);
+  box-shadow: 0 0 12px rgba(52, 211, 153, .22);
+}
 .hud-gravity-arrow {
   display: inline-block;
   color: #93c5fd;
@@ -978,6 +1003,9 @@ kbd {
   font-size: 8px;
 }
 .sway-readout strong { color: #bae6fd; font-weight: 500; }
+.wind-forecast-row { margin-top: 5px; }
+.wind-forecast-row strong.is-warning { color: var(--amber); }
+.wind-forecast-row strong.is-gust { color: #fda4af; }
 .wind-caption { margin: 7px 0 0; color: #879db3; font-size: 10px; line-height: 1.4; }
 
 .control-instructions { padding: 12px 0 10px; }
@@ -1111,7 +1139,7 @@ kbd {
   .progress-card { width: 92px; }
   .stability-hud-card, .gyro-hud-card { min-width: 72px; }
   .tilt-hud-card, .wind-hud-card, .sway-hud-card, .score-card, .timer-card { min-width: 54px; }
-  .hud-level-bar, .hud-sway-track { display: none; }
+  .hud-level-bar, .hud-sway-track, .hud-wind-forecast, .hud-wind-bonus { display: none; }
   .hud-label { font-size: 6.5px; }
   .hud-label strong, .hud-inline-stat strong, .score-card strong, .timer-card strong { font-size: 10px; }
   .stage-footer { inset: auto 11px 12px; gap: 9px; font-size: 6px; }

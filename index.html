@@ -149,6 +149,7 @@
                   <span class="hud-wind-arrow" id="hud-wind-arrow">→</span>
                   <span class="hud-wind-meter"><i id="hud-wind-fill"></i></span>
                 </div>
+                <div class="hud-wind-forecast" id="hud-wind-forecast">NEXT STEADY</div>
               </div>
 
               <div class="hud-card sway-hud-card">
@@ -159,9 +160,10 @@
                 </div>
               </div>
 
-              <div class="hud-card score-card">
+              <div class="hud-card score-card" id="hud-score-card">
                 <span class="hud-label">SCORE</span>
                 <strong id="score-value">0</strong>
+                <span class="hud-wind-bonus" id="hud-wind-bonus" hidden>+0 WIND</span>
               </div>
 
               <div class="hud-card timer-card">
@@ -287,6 +289,10 @@
             <div class="sway-readout">
               <span>CABLE SWAY</span>
               <strong id="sway-value">0.0 cm</strong>
+            </div>
+            <div class="sway-readout wind-forecast-row">
+              <span>WIND PREDICTION</span>
+              <strong id="wind-forecast">STEADY → 0 km/h</strong>
             </div>
             <div class="wind-caption" id="wind-caption">Gentle dawn ascent. Balance crosswinds and mild cable jolts.</div>
           </div>

@@ -191,27 +191,29 @@
       duration: 42,
       wind: 0.62,
       windVariable: true,
+      windProgressive: true,
+      windRandomized: true,
       unpredictableWind: true,
       windCoupledSway: true,
-      gustLookahead: 0.14,
-      turbulence: 0.21,
+      gustLookahead: 0.068,
+      turbulence: 0.20,
       towers: [0.20, 0.52, 0.81],
       sag: 0.044,
       multiPlatform: true,
       platform: PLATFORM_PRESETS['glacier-pod'],
       gusts: [
-        { at: 0.17, width: 0.046, strength: 0.92, label: 'WEST PASS GALE' },
-        { at: 0.36, width: 0.05, strength: -1.04, label: 'EAST RIDGE SQUALL' },
-        { at: 0.56, width: 0.05, strength: 1.08, label: 'CANYON CROSS-GUST' },
-        { at: 0.74, width: 0.048, strength: -1.02, label: 'NORTH SHEAR BLAST' },
-        { at: 0.89, width: 0.044, strength: 0.88, label: 'SUMMIT PASS GUST' }
+        { at: 0.17, width: 0.044, strength: 0.68, label: 'WEST PASS GALE' },
+        { at: 0.36, width: 0.046, strength: -0.78, label: 'EAST RIDGE SQUALL' },
+        { at: 0.56, width: 0.048, strength: 0.88, label: 'CANYON CROSS-GUST' },
+        { at: 0.74, width: 0.046, strength: -0.96, label: 'NORTH SHEAR BLAST' },
+        { at: 0.89, width: 0.044, strength: 1.00, label: 'SUMMIT PASS GUST' }
       ],
       jolts: [
-        { at: 0.29, impulse: 0.44, label: 'PASS TURBULENCE SNAP' },
-        { at: 0.67, impulse: -0.46, label: 'GALE CABLE JOLT' }
+        { at: 0.29, impulse: 0.42, label: 'PASS TURBULENCE SNAP' },
+        { at: 0.67, impulse: -0.45, label: 'GALE CABLE JOLT' }
       ],
-      subtitle: 'Predict shifting crosswinds & strong gusts across the mountain pass.',
-      weather: 'SHIFTING GALES • 2,890 M',
+      subtitle: 'Progressive mountain pass winds. Predict shifts & earn strong-wind bonus.',
+      weather: 'PROGRESSIVE GALES • 2,890 M',
       color: '#67e8f9',
       palette: {
         skyTop: '#0a1626',

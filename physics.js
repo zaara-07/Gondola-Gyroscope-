@@ -108,6 +108,33 @@
     { step: 3, label: 'RIGHT', degrees: 270, x: 1, y: 0 }
   ]);
 
+  const GUST_NAMES = [
+    'WEST PASS GALE',
+    'EAST RIDGE SQUALL',
+    'CANYON CROSS-GUST',
+    'NORTH SHEAR BLAST',
+    'SUMMIT PASS GUST'
+  ];
+
+  function buildRouteGusts(level) {
+    const base = level && level.gusts ? level.gusts : [];
+    if (!level || !level.windRandomized) return base;
+    const slots = [0.17, 0.36, 0.55, 0.73, 0.89];
+    let dir = Math.random() < 0.5 ? 1 : -1;
+    return slots.map((slotAt, i) => {
+      // Alternate primary sign with occasional variation while ramping strength progressively
+      if (i > 0 && Math.random() < 0.8) dir = -dir;
+      const jitter = (Math.random() - 0.5) * 0.03;
+      const progressiveStrength = 0.66 + i * 0.085; // 0.66 -> 1.00 (always bounded below gyro torque)
+      return {
+        at: clamp(slotAt + jitter, 0.12, 0.93),
+        width: 0.045,
+        strength: dir * progressiveStrength,
+        label: GUST_NAMES[i % GUST_NAMES.length]
+      };
+    });
+  }
+
   /**
    * Creates a fresh simulation state object for the selected mountain route.
    * @param {object} level
@@ -119,16 +146,18 @@
     return {
       state: initialState,
       level,
+      routeGusts: buildRouteGusts(level),
       platform: createPlatformEntity(level),
       progress: 0,
       cableSpeed: 1 / level.duration,
       repositionFactor: 1,
       elapsed: 0,
 
-      // Platform rotation & tilt kinematics
+      // Platform rotation, tilt & momentum kinematics
       angle: 0,
       angularVelocity: 0,
       angularAcceleration: 0,
+      platformMomentum: 0,
       maxTilt: 0,
       smoothedSteer: 0,
 
@@ -158,7 +187,7 @@
       dampingTorque: 0,
       frictionTorque: 0,
 
-      // Crosswind & external force telemetry
+      // Crosswind, prediction & external force telemetry
       windSeedA: Math.random() * Math.PI * 2,
       windSeedB: Math.random() * Math.PI * 2,
       windSpeed: 0,
@@ -167,6 +196,9 @@
       activeGustLabel: '',
       windDirection: 1,
       upcomingGust: null,
+      windForecast: { direction: 1, speed: 0, trend: 'STEADY' },
+      windMasteryActive: false,
+      windBonusPoints: 0,
       externalForce: 0,
       externalPulseTimer: 0,
 
@@ -309,6 +341,24 @@
     }
   }
 
+  function evaluateAmbientWind(sim, elapsed, progress) {
+    const progressiveRamp = sim.level.windProgressive ? (0.42 + 0.76 * progress) : 1;
+    const windStrengthWave = sim.level.windVariable
+      ? 0.40 + 0.85 * (0.5 + 0.5 * Math.sin(elapsed * 0.42 + sim.windSeedA))
+      : 1;
+    const windDirWave = sim.level.unpredictableWind
+      ? Math.sin(elapsed * 0.64 + sim.windSeedA) * 0.58 +
+        Math.cos(elapsed * 1.19 + sim.windSeedB) * 0.42
+      : Math.sin(elapsed * 0.72);
+    const ambient = windDirWave * sim.level.wind * 0.40 * windStrengthWave * progressiveRamp;
+    const turbScale = (sim.level.turbulence ?? sim.level.wind * 0.24) * windStrengthWave * progressiveRamp;
+    const turbulence =
+      (Math.sin(elapsed * 2.1 + sim.windSeedB) * 0.65 + Math.cos(elapsed * 3.6 + sim.windSeedA) * 0.35) *
+      turbScale *
+      0.5;
+    return ambient + turbulence;
+  }
+
   function integrateSubstep(sim, rawSteer, wantGyro, dt) {
     const C = PHYSICS_CONSTANTS;
 
@@ -322,22 +372,9 @@
     sim.cableSpeed = (1 / sim.level.duration) * speedFactor * rapidMod;
     sim.progress = Math.min(1, sim.progress + sim.cableSpeed * dt);
 
-    // 2. Wind force (unpredictable direction reversals + variable intensity + gusts + platform windExposure)
-    const windStrengthWave = sim.level.windVariable
-      ? 0.35 + 0.95 * (0.5 + 0.5 * Math.sin(sim.elapsed * 0.42 + sim.windSeedA))
-      : 1;
-    const windDirWave = sim.level.unpredictableWind
-      ? Math.sin(sim.elapsed * 0.64 + sim.windSeedA) * 0.58 +
-        Math.cos(sim.elapsed * 1.19 + sim.windSeedB) * 0.42
-      : Math.sin(sim.elapsed * 0.72);
-    const ambientCrosswind = windDirWave * sim.level.wind * 0.40 * windStrengthWave;
-    const turbScale = (sim.level.turbulence ?? sim.level.wind * 0.24) * windStrengthWave;
-    const turbulence =
-      (Math.sin(sim.elapsed * 2.1 + sim.windSeedB) * 0.65 + Math.cos(sim.elapsed * 3.6 + sim.windSeedA) * 0.35) *
-      turbScale *
-      0.5;
-
-    const activeGust = (sim.level.gusts || []).find((zone) => {
+    // 2. Wind force (progressive intensity + randomized patterns + short-warning gusts + platform windExposure)
+    const gusts = sim.routeGusts || sim.level.gusts || [];
+    const activeGust = gusts.find((zone) => {
       const halfWidth = zone.width ?? 0.048;
       return Math.abs(sim.progress - zone.at) < halfWidth;
     });
@@ -353,7 +390,7 @@
     }
 
     const lookahead = sim.level.gustLookahead ?? C.GUST_LOOKAHEAD;
-    const nextGust = (sim.level.gusts || []).find((zone) => {
+    const nextGust = gusts.find((zone) => {
       const dist = zone.at - sim.progress;
       return dist > 0 && dist <= lookahead;
     });
@@ -367,12 +404,33 @@
       : null;
 
     const windExposure = sim.platform ? (sim.platform.spec.windExposure ?? 1) : 1;
-    const rawWindForce = ambientCrosswind + gustForce + turbulence;
+    const rawWindForce = evaluateAmbientWind(sim, sim.elapsed, sim.progress) + gustForce;
     const windTorque = rawWindForce * windExposure * Math.max(0.35, Math.cos(sim.angle));
     sim.crosswindForce = rawWindForce;
     sim.gustForce = gustForce;
     sim.windDirection = Math.sign(rawWindForce) || 1;
     sim.windSpeed = Math.min(1, Math.abs(rawWindForce) / 1.35) * C.MAX_WIND_SPEED;
+
+    // Wind Prediction Indicator (1.8s forecast + upcoming gust lookahead)
+    const forecastAmbient = evaluateAmbientWind(
+      sim,
+      sim.elapsed + 1.8,
+      Math.min(1, sim.progress + 1.8 / sim.level.duration)
+    );
+    const forecastGust = sim.upcomingGust ? sim.upcomingGust.direction * sim.upcomingGust.strength * 0.65 : 0;
+    const forecastTotal = forecastAmbient + forecastGust;
+    const forecastSpeed = Math.round(Math.min(1, Math.abs(forecastTotal) / 1.35) * C.MAX_WIND_SPEED);
+    const forecastDir = Math.sign(forecastTotal) || sim.windDirection;
+    let forecastTrend = 'STEADY';
+    if (sim.upcomingGust) forecastTrend = 'GUST';
+    else if (forecastDir !== sim.windDirection && forecastSpeed > 10) forecastTrend = 'REVERSING';
+    else if (forecastSpeed > sim.windSpeed + 7) forecastTrend = 'SURGING';
+    else if (forecastSpeed + 7 < sim.windSpeed) forecastTrend = 'EASING';
+    sim.windForecast = {
+      direction: forecastDir,
+      speed: forecastSpeed,
+      trend: forecastTrend
+    };
 
     // 3. External force (smooth shock impulse window + pylon sheave joints)
     const jolts = sim.level.jolts || [];
@@ -510,6 +568,7 @@
       -C.MAX_ANGULAR_VELOCITY,
       C.MAX_ANGULAR_VELOCITY
     );
+    sim.platformMomentum = mass * sim.angularVelocity;
     sim.angle += sim.angularVelocity * dt;
 
     // Update reusable platform sprite kinematics
@@ -521,15 +580,22 @@
       sim.platform.suspensionLoad = Math.max(0.75, Math.cos(sim.angle) + Math.abs(sim.angularVelocity) * 0.16);
     }
 
-    // 9. Stability percentage & scoring
+    // 9. Stability percentage, strong-wind mastery rewards & scoring
     sim.stabilityPct = getStability(sim);
     sim.stabilitySum += sim.stabilityPct;
     sim.sampleCount += 1;
     sim.maxTilt = Math.max(sim.maxTilt, Math.abs(sim.angle));
 
+    const strongWind = sim.windSpeed >= 34;
+    sim.windMasteryActive = strongWind && sim.stabilityPct >= 75;
+    if (sim.windMasteryActive) {
+      sim.gyroCharge = Math.min(1, sim.gyroCharge + dt * 0.08);
+      sim.windBonusPoints += dt * 110;
+    }
+
     const gustBonus = Math.abs(gustForce) > 0.22 ? 1.8 : 1;
-    const stabilityMult = sim.stabilityPct > 75 ? 1.5 : sim.stabilityPct > 45 ? 1 : 0.4;
-    sim.scoreExact += dt * 100 * stabilityMult * gustBonus;
+    const stabilityMult = sim.windMasteryActive ? 2.4 : sim.stabilityPct > 75 ? 1.5 : sim.stabilityPct > 45 ? 1 : 0.4;
+    sim.scoreExact += dt * 100 * stabilityMult * gustBonus + (sim.windMasteryActive ? dt * 110 : 0);
     sim.score = Math.round(sim.scoreExact);
 
     // 10. Win & Lose conditions (must stay in safe range & dock safely at station)

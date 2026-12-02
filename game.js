@@ -191,11 +191,14 @@
 
       const showVictoryCard = () => {
         if (sim.state !== GAME_STATES.WON) return;
+        const windBonusNote = sim.windBonusPoints > 0
+          ? ` Strong-wind stability earned +${Math.round(sim.windBonusPoints)} bonus pts.`
+          : '';
         ui.setOverlay({
           visible: true,
           eyebrow: `LEVEL ${sim.level.number} COMPLETE • ${stars} ${stars === 1 ? 'STAR' : 'STARS'}`,
           title: 'Destination<br><span>reached.</span>',
-          copy: `Safely docked at ${sim.level.name} station in ${formatTime(sim.elapsed)} with ${avgStability}% average stability.`,
+          copy: `Safely docked at ${sim.level.name} station in ${formatTime(sim.elapsed)} with ${avgStability}% average stability.${windBonusNote}`,
           button: 'Retry',
           showNextLevel: Boolean(nextLevel && ui.isLevelUnlocked(nextLevel.id)),
           unlockText,
@@ -1521,7 +1524,7 @@
     }
 
     function drawHazards(w, h, currentSim, time) {
-      (currentSim.level.gusts || []).forEach((gust) => {
+      (currentSim.routeGusts || currentSim.level.gusts || []).forEach((gust) => {
         const point = cablePoint(w, h, gust.at, currentSim);
         const dir = Math.sign(gust.strength) || 1;
         const dist = Math.abs(currentSim.progress - gust.at);
@@ -1606,34 +1609,71 @@
       });
     }
 
-    function drawWindAndParticles(w, h, currentSim, dt) {
+    function drawWindAndParticles(w, h, currentSim, dt, time) {
       const dir = Math.sign(currentSim.crosswindForce) || 1;
-      const speedScale = 1 + Math.abs(currentSim.crosswindForce) * 4.8;
+      const windSpeed = currentSim.windSpeed || 0;
+      const gustStrength = Math.abs(currentSim.gustForce || 0);
+      const isStrongWind = windSpeed >= 24 || gustStrength > 0.06;
+      const speedScale = 1 + Math.abs(currentSim.crosswindForce) * 5.2;
 
       ctx.save();
       motes.forEach((m, idx) => {
         if (!noMotion && dt > 0) {
           m.x = (m.x + dt * m.speed * dir * speedScale + 1) % 1;
-          m.y = (m.y + dt * 0.015 + 1) % 0.9;
+          m.y = (m.y + dt * (0.015 + windSpeed * 0.00075) + 1) % 0.9;
         }
         const px = m.x * w;
         const py = m.y * h;
-        const streakLen = Math.min(40, 5 + currentSim.windSpeed * 0.45);
+        const streakLen = Math.min(48, 6 + windSpeed * 0.56);
+        const shearY = isStrongWind ? Math.sin(time * 3 + idx) * 2.4 : -1.5;
 
-        if (idx % 3 === 0 && currentSim.windSpeed > 7) {
-          ctx.strokeStyle = `rgba(219, 234, 254, ${0.1 + currentSim.windSpeed / 260})`;
-          ctx.lineWidth = 1.2;
+        if ((idx % 3 === 0 && windSpeed > 7) || (idx % 2 === 0 && isStrongWind)) {
+          const alpha = Math.min(0.46, 0.1 + windSpeed / 200 + (gustStrength > 0.06 ? 0.08 : 0));
+          ctx.strokeStyle = gustStrength > 0.08
+            ? `rgba(253, 230, 138, ${alpha})`
+            : `rgba(219, 234, 254, ${alpha})`;
+          ctx.lineWidth = isStrongWind ? 1.45 : 1.15;
           ctx.beginPath();
           ctx.moveTo(px, py);
-          ctx.lineTo(px + streakLen * dir, py - 1.5);
+          ctx.lineTo(px + streakLen * dir, py + shearY);
           ctx.stroke();
         } else {
-          ctx.fillStyle = 'rgba(226, 240, 254, 0.22)';
+          ctx.fillStyle = isStrongWind ? 'rgba(226, 240, 254, 0.34)' : 'rgba(226, 240, 254, 0.22)';
           ctx.beginPath();
-          ctx.arc(px, py, m.size, 0, Math.PI * 2);
+          ctx.arc(px, py, isStrongWind ? m.size * 1.15 : m.size, 0, Math.PI * 2);
           ctx.fill();
         }
       });
+
+      // Swirling mountain wind eddies and strong-wind mastery aura around tramway
+      if (isStrongWind || currentSim.windMasteryActive) {
+        const carPoint = cablePoint(w, h, currentSim.progress, currentSim);
+        if (isStrongWind) {
+          const eddyAlpha = Math.min(0.44, 0.14 + windSpeed / 190 + gustStrength * 0.65);
+          ctx.strokeStyle = gustStrength > 0.06
+            ? `rgba(251, 191, 36, ${eddyAlpha})`
+            : `rgba(147, 197, 253, ${eddyAlpha})`;
+          ctx.lineWidth = 1.4;
+          for (let e = 0; e < 3; e++) {
+            const phase = noMotion ? e * 2.1 : time * (2.6 + e * 0.5) + e * 2.1;
+            const cx = carPoint.x + Math.sin(phase) * (34 + e * 14) * dir;
+            const cy = carPoint.y - 12 + Math.cos(phase * 1.3) * (16 + e * 6);
+            const r = 10 + e * 5;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, phase, phase + Math.PI * 1.15);
+            ctx.stroke();
+          }
+        }
+        if (currentSim.windMasteryActive && currentSim.state === GAME_STATES.PLAYING) {
+          const halo = ctx.createRadialGradient(carPoint.x, carPoint.y + 8, 8, carPoint.x, carPoint.y + 8, 44);
+          halo.addColorStop(0, 'rgba(52, 211, 153, 0.22)');
+          halo.addColorStop(1, 'rgba(52, 211, 153, 0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(carPoint.x, carPoint.y + 8, 44, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
 
       if (celebrationParticles.length) {
         for (let i = celebrationParticles.length - 1; i >= 0; i--) {
@@ -1853,7 +1893,7 @@
         drawSlopeAndPines(w, h, palette, currentSim.crosswindForce, time, p);
         drawStationsAndCable(w, h, currentSim, time);
         drawHazards(w, h, currentSim, time);
-        drawWindAndParticles(w, h, currentSim, dt);
+        drawWindAndParticles(w, h, currentSim, dt, time);
         drawTramway(w, h, currentSim, time);
         if (currentSim.state === GAME_STATES.PLAYING) {
           drawPointerControlReticle(pointerState);
