@@ -7,6 +7,7 @@
   const { getLevel, getNextLevel, getPlatformPreset } = GyroCable.Levels;
   const {
     GAME_STATES,
+    calculateScoreBreakdown,
     calculateStars,
     createSimulation,
     getAverageStability,
@@ -221,7 +222,10 @@
             avgStability,
             peakTilt,
             score: sim.score,
-            bestScore: (record && record.score) || sim.score
+            bestScore: (record && record.score) || sim.score,
+            breakdown: sim.scoreBreakdown || calculateScoreBreakdown(sim),
+            runAchievements: (result && result.runAchievements) || [],
+            newlyEarnedAchievements: (result && result.newlyEarnedAchievements) || []
           }
         });
       };
@@ -248,7 +252,10 @@
           avgStability,
           peakTilt,
           score: sim.score,
-          bestScore: ui.getBestScore(sim.level.id)
+          bestScore: ui.getBestScore(sim.level.id),
+          breakdown: sim.scoreBreakdown || calculateScoreBreakdown(sim),
+          runAchievements: [],
+          newlyEarnedAchievements: []
         }
       });
     }

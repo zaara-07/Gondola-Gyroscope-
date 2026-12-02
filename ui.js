@@ -6,6 +6,7 @@
 
   const RECORDS_KEY = 'gyrocable.records.v1';
   const UNLOCKED_KEY = 'gyrocable.unlocked.v1';
+  const ACHIEVEMENTS_KEY = 'gyrocable.achievements.v1';
   const SETTINGS_KEY = 'gyrocable.settings.v1';
   const byId = (id) => document.getElementById(id);
 
@@ -46,7 +47,9 @@
     const {
       GAME_STATES,
       PHYSICS_CONSTANTS,
+      ACHIEVEMENT_CATALOG,
       calculateStars,
+      evaluateRunAchievements,
       getAverageStability,
       getStability,
       getWindSpeed
@@ -80,6 +83,7 @@
 
     let records = loadJson(RECORDS_KEY, {});
     const unlockedIds = new Set(loadJson(UNLOCKED_KEY, [LEVELS[0].id]));
+    const achievementIds = new Set(loadJson(ACHIEVEMENTS_KEY, []));
 
     function normalizeUnlocked() {
       unlockedIds.add(LEVELS[0].id);
@@ -303,8 +307,10 @@
       records = {};
       unlockedIds.clear();
       unlockedIds.add(LEVELS[0].id);
+      achievementIds.clear();
       saveJson(RECORDS_KEY, records);
       saveJson(UNLOCKED_KEY, [LEVELS[0].id]);
+      saveJson(ACHIEVEMENTS_KEY, []);
       populateRouteOptions();
       const firstLevel = getLevel(LEVELS[0].id);
       levelSelect.value = firstLevel.id;
@@ -381,6 +387,18 @@
         records[sim.level.id] = next;
         saveJson(RECORDS_KEY, records);
 
+        const runEarned = evaluateRunAchievements(sim);
+        const newlyEarnedIds = [];
+        runEarned.forEach((ach) => {
+          if (!achievementIds.has(ach.id)) {
+            achievementIds.add(ach.id);
+            newlyEarnedIds.push(ach.id);
+          }
+        });
+        if (newlyEarnedIds.length > 0) {
+          saveJson(ACHIEVEMENTS_KEY, Array.from(achievementIds));
+        }
+
         const nextLevel = getNextLevel(sim.level.id);
         let newlyUnlocked = null;
         if (nextLevel && !isLevelUnlocked(nextLevel.id)) {
@@ -393,7 +411,12 @@
         levelSelect.value = sim.level.id;
         updateRouteBestLabel(sim.level.id);
         updateHomeQueuedRoute(sim.level);
-        return { record: next, newlyUnlocked };
+        return {
+          record: next,
+          newlyUnlocked,
+          runAchievements: runEarned.map((a) => a.id),
+          newlyEarnedAchievements: newlyEarnedIds
+        };
       },
 
       setOverlay({
@@ -453,6 +476,40 @@
           byId('stat-tilt').textContent = `${stats.peakTilt.toFixed(1)}°`;
           byId('stat-score').textContent = String(stats.score);
           byId('stat-best').textContent = String(stats.bestScore);
+
+          const breakdownBox = byId('score-breakdown');
+          if (breakdownBox) {
+            const bd = stats.breakdown;
+            breakdownBox.hidden = !bd;
+            if (bd) {
+              byId('sb-stability').textContent = `+${bd.avgStabilityScore}`;
+              byId('sb-time').textContent = `+${bd.timeBonus}`;
+              byId('sb-energy').textContent = `+${bd.energyBonus} (${bd.energyEfficiencyPct}%)`;
+              byId('sb-stabilize').textContent = `+${bd.stabilizationScore}`;
+              byId('sb-safety').textContent = `+${bd.safetyBonus} (${bd.remainingSafetyPct}%)`;
+            }
+          }
+
+          const achBox = byId('achievements-box');
+          const achList = byId('achievements-list');
+          const achCount = byId('achievements-count');
+          if (achBox && achList && achCount) {
+            achBox.hidden = false;
+            const runSet = new Set(stats.runAchievements || []);
+            const newSet = new Set(stats.newlyEarnedAchievements || []);
+            achList.textContent = '';
+            ACHIEVEMENT_CATALOG.forEach((ach) => {
+              const unlocked = achievementIds.has(ach.id) || runSet.has(ach.id);
+              const earnedRun = runSet.has(ach.id);
+              const isNew = newSet.has(ach.id);
+              const badge = document.createElement('span');
+              badge.className = `ach-badge${unlocked ? ' is-unlocked' : ''}${earnedRun ? ' is-earned-run' : ''}${isNew ? ' is-new' : ''}`;
+              badge.title = ach.hint;
+              badge.textContent = `${earnedRun ? '★' : unlocked ? '✓' : '○'} ${ach.name}${isNew ? ' (NEW)' : ''}`;
+              achList.append(badge);
+            });
+            achCount.textContent = `${achievementIds.size} / ${ACHIEVEMENT_CATALOG.length} UNLOCKED`;
+          }
         } else {
           statsEl.hidden = true;
         }

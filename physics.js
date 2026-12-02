@@ -299,11 +299,14 @@
       // Scoring & stability telemetry
       score: 0,
       scoreExact: 0,
+      scoreBreakdown: null,
       stabilityPct: 100,
       unstableTimer: 0,
       criticalTimer: 0,
       unstablePlatformId: '',
       stabilitySum: 0,
+      energySum: 0,
+      stabilizedSamples: 0,
       sampleCount: 0,
       loseCategory: '',
       loseReason: null
@@ -882,6 +885,8 @@
       );
 
       sim.stabilitySum += sim.tripleAvgStability;
+      sim.energySum += sim.gyroCharge;
+      if (sim.tripleAvgStability >= 65) sim.stabilizedSamples += 1;
       sim.sampleCount += 1;
 
       const strongWind = sim.windSpeed >= 34;
@@ -940,6 +945,8 @@
 
     // 9. Stability percentage, strong-wind mastery rewards & scoring
     sim.stabilitySum += sim.stabilityPct;
+    sim.energySum += sim.gyroCharge;
+    if (sim.stabilityPct >= 65) sim.stabilizedSamples += 1;
     sim.sampleCount += 1;
 
     const strongWind = sim.windSpeed >= 34;
@@ -975,6 +982,8 @@
           ? `${prefix}exceeded maximum safe tilt (${((C.MAX_TILT * 180) / Math.PI).toFixed(0)}°) after ${u.activeJolt.label.toLowerCase()}.`
           : `${prefix}exceeded the maximum safe tilt angle.`;
         transitionState(sim, GAME_STATES.LOST);
+        sim.scoreBreakdown = calculateScoreBreakdown(sim);
+        sim.score = sim.scoreBreakdown.total;
         return true;
       }
 
@@ -982,6 +991,8 @@
         sim.loseCategory = 'CRITICAL STABILITY';
         sim.loseReason = `${prefix}reached critical stability (≤ ${C.CRITICAL_STABILITY}%) without recovery.`;
         transitionState(sim, GAME_STATES.LOST);
+        sim.scoreBreakdown = calculateScoreBreakdown(sim);
+        sim.score = sim.scoreBreakdown.total;
         return true;
       }
 
@@ -989,6 +1000,8 @@
         sim.loseCategory = 'UNSTABLE TOO LONG';
         sim.loseReason = `${prefix}remained unstable (< ${C.UNSTABLE_THRESHOLD}% stability) for ${C.MAX_UNSTABLE_DURATION.toFixed(1)}s.`;
         transitionState(sim, GAME_STATES.LOST);
+        sim.scoreBreakdown = calculateScoreBreakdown(sim);
+        sim.score = sim.scoreBreakdown.total;
         return true;
       }
     }
@@ -997,6 +1010,8 @@
       sim.loseCategory = 'TIME EXPIRED';
       sim.loseReason = `Route timer (${sim.level.timeLimit}s) expired before reaching the summit station.`;
       transitionState(sim, GAME_STATES.LOST);
+      sim.scoreBreakdown = calculateScoreBreakdown(sim);
+      sim.score = sim.scoreBreakdown.total;
       return true;
     }
 
@@ -1010,21 +1025,29 @@
         sim.loseCategory = 'OBJECTIVE FAILED';
         sim.loseReason = `${prefix} failed stabilization objective at arrival (${lowest.stabilityPct}% < ${C.SAFE_DOCK_MIN_STABILITY}% required).`;
         transitionState(sim, GAME_STATES.LOST);
+        sim.scoreBreakdown = calculateScoreBreakdown(sim);
+        sim.score = sim.scoreBreakdown.total;
         return true;
       }
       if (isMulti && sim.syncPct < 30) {
         sim.loseCategory = 'OBJECTIVE FAILED';
         sim.loseReason = `Junction synchronization objective failed at docking (${sim.syncPct}% sync, ${sim.syncSpreadDeg.toFixed(1)}° spread).`;
         transitionState(sim, GAME_STATES.LOST);
+        sim.scoreBreakdown = calculateScoreBreakdown(sim);
+        sim.score = sim.scoreBreakdown.total;
         return true;
       }
       if ((sim.level.minGravityShifts || 0) > 0 && sim.gravityShiftCount < sim.level.minGravityShifts) {
         sim.loseCategory = 'OBJECTIVE FAILED';
         sim.loseReason = `Gravity-shift stabilization objective incomplete (${sim.gravityShiftCount}/${sim.level.minGravityShifts} shifts).`;
         transitionState(sim, GAME_STATES.LOST);
+        sim.scoreBreakdown = calculateScoreBreakdown(sim);
+        sim.score = sim.scoreBreakdown.total;
         return true;
       }
       transitionState(sim, GAME_STATES.WON);
+      sim.scoreBreakdown = calculateScoreBreakdown(sim);
+      sim.score = sim.scoreBreakdown.total;
       return true;
     }
 
@@ -1060,6 +1083,78 @@
     return Math.round(sim.windSpeed);
   }
 
+  const ACHIEVEMENT_CATALOG = Object.freeze([
+    { id: 'perfect-balance', name: 'Perfect Balance', hint: 'Finish a route with ≥ 90% avg stability' },
+    { id: 'wind-master', name: 'Wind Master', hint: 'Master high crosswinds (Level 3 or 5) with ≥ 75% stability' },
+    { id: 'gravity-expert', name: 'Gravity Expert', hint: 'Complete 2+ gravity shifts with ≥ 75% avg stability' },
+    { id: 'triple-stabilizer', name: 'Triple Stabilizer', hint: 'Dock all 3 platforms ≥ 55% & sync ≥ 60%' },
+    { id: 'summit-champion', name: 'Summit Champion', hint: 'Conquer the 3-stage Summit Storm challenge' }
+  ]);
+
+  function getRemainingSafetyPct(sim) {
+    if (sim.state === GAME_STATES.LOST) return 0;
+    if (sim.triplePlatform && sim.platforms && sim.platforms.length === 3) {
+      const active = sim.platforms.filter((p) => !p.clamped);
+      return active.length ? Math.min(...active.map((p) => p.stabilityPct)) : sim.stabilityPct;
+    }
+    return sim.stabilityPct;
+  }
+
+  function calculateScoreBreakdown(sim) {
+    const won = sim.state === GAME_STATES.WON;
+    const avgStability = getAverageStability(sim);
+    const parTime = sim.level.timeLimit ? sim.level.timeLimit : sim.level.duration * 1.15;
+    const avgEnergy = sim.sampleCount ? sim.energySum / sim.sampleCount : sim.gyroCharge;
+    const energyEfficiencyPct = Math.round(clamp((avgEnergy * 0.6 + sim.gyroCharge * 0.4) * 100, 0, 100));
+    const stabilizedRatio = sim.sampleCount ? sim.stabilizedSamples / sim.sampleCount : 1;
+    const remainingSafetyPct = getRemainingSafetyPct(sim);
+
+    const avgStabilityScore = Math.round(avgStability * (won ? 24 : 10 * sim.progress));
+    const timeFactor = won ? clamp((parTime - sim.elapsed) / parTime + 0.35, 0.25, 1.0) : 0;
+    const timeBonus = Math.round(timeFactor * 1200);
+    const energyBonus = Math.round(energyEfficiencyPct * 12 * (won ? 1 : 0.45 * sim.progress));
+    const stabilizationScore = Math.round(sim.scoreExact * (0.7 + 0.3 * stabilizedRatio));
+    const safetyBonus = won ? Math.round(remainingSafetyPct * 14) : 0;
+    const total = avgStabilityScore + timeBonus + energyBonus + stabilizationScore + safetyBonus;
+
+    return {
+      avgStabilityScore,
+      timeBonus,
+      energyEfficiencyPct,
+      energyBonus,
+      stabilizationScore,
+      remainingSafetyPct,
+      safetyBonus,
+      total
+    };
+  }
+
+  function evaluateRunAchievements(sim) {
+    if (sim.state !== GAME_STATES.WON) return [];
+    const avg = getAverageStability(sim);
+    const safety = getRemainingSafetyPct(sim);
+    const earnedIds = new Set();
+
+    if (avg >= 90 || (avg >= 86 && safety >= 80)) {
+      earnedIds.add('perfect-balance');
+    }
+    if ((sim.level.wind >= 0.55 || sim.windBonusPoints >= 200) && avg >= 75) {
+      earnedIds.add('wind-master');
+    }
+    const hasGravity = (sim.level.gravityShiftActions || 0) > 0 || (sim.level.gravitySchedule && sim.level.gravitySchedule.length > 0);
+    if (hasGravity && sim.gravityShiftCount >= 2 && avg >= 75) {
+      earnedIds.add('gravity-expert');
+    }
+    if (sim.triplePlatform && safety >= 55 && (sim.syncPct ?? 0) >= 60) {
+      earnedIds.add('triple-stabilizer');
+    }
+    if (sim.level.finalExam || sim.level.summitStorm || sim.level.id === 'ultimate-mountain') {
+      earnedIds.add('summit-champion');
+    }
+
+    return ACHIEVEMENT_CATALOG.filter((item) => earnedIds.has(item.id));
+  }
+
   function calculateStars(sim) {
     if (sim.state !== GAME_STATES.WON) return 0;
     const avg = getAverageStability(sim);
@@ -1090,6 +1185,7 @@
     GAME_STATES,
     GRAVITY_DIRECTIONS,
     PHYSICS_CONSTANTS,
+    ACHIEVEMENT_CATALOG,
     createPlatformEntity,
     createSimulation,
     transitionState,
@@ -1097,6 +1193,8 @@
     getStability,
     getAverageStability,
     getWindSpeed,
+    calculateScoreBreakdown,
+    evaluateRunAchievements,
     calculateStars,
     getCableOffset
   };
