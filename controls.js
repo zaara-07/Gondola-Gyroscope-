@@ -70,6 +70,10 @@
         handlers.onRestart && handlers.onRestart();
         return;
       }
+      if (key === 'm') {
+        handlers.onMuteToggle && handlers.onMuteToggle();
+        return;
+      }
       if (event.key === 'Enter' && handlers.onOverlayAction && handlers.onOverlayAction()) {
         return;
       }

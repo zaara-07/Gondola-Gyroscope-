@@ -41,6 +41,7 @@
     onRestart,
     onLevelChange,
     onSoundToggle,
+    onUiClick,
     onSettingsChange
   }) {
     const { LEVELS, getLevel, getNextLevel } = GyroCable.Levels;
@@ -284,6 +285,16 @@
       if (event.target === modalBackdrop) closeModal();
     });
 
+    // Tactile interaction sound on all buttons, selects, and toggles
+    document.addEventListener('pointerdown', (event) => {
+      const target = event.target && event.target.closest
+        ? event.target.closest('button, select, input[type="checkbox"], a.brand')
+        : null;
+      if (target && !target.disabled && onUiClick) {
+        onUiClick();
+      }
+    });
+
     // Sound & Settings listeners
     const toggleSound = () => {
       settings.sound = !settings.sound;
@@ -345,6 +356,8 @@
       },
 
       closeModal,
+
+      toggleSound,
 
       isModalOpen() {
         return Boolean(activeModal);

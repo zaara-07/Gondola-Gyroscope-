@@ -935,6 +935,13 @@ button { color: inherit; }
   letter-spacing: .09em;
 }
 .center-overlay.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+@keyframes overlayReveal {
+  0% { opacity: 0; transform: translateY(10px) scale(.985); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.center-overlay:not(.is-hidden) .overlay-card {
+  animation: overlayReveal .28s cubic-bezier(.22, 1, .36, 1) both;
+}
 .overlay-card { width: min(440px, calc(100% - 40px)); margin-right: auto; padding: 28px 0 28px 8%; }
 .eyebrow { color: var(--blue-bright); font-size: 9px; }
 .overlay-card h1 { margin: 14px 0 11px; font: 600 clamp(34px, 4.4vw, 52px)/.97 var(--display); letter-spacing: -.05em; }

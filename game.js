@@ -55,6 +55,7 @@
     onRestart: restartRun,
     onLevelChange: changeLevel,
     onSoundToggle: (enabled) => sound.setEnabled(enabled),
+    onUiClick: () => sound.playUiClick(),
     onSettingsChange: (next) => {
       userSettings = next;
     }
@@ -66,9 +67,10 @@
     onEscape: () => ui.closeModal(),
     onPause: togglePause,
     onRestart: restartRun,
-    onSelectPlatform: () => {
+    onMuteToggle: () => ui.toggleSound(),
+    onSelectPlatform: (idx) => {
       if (sim.triplePlatform && sim.state === GAME_STATES.PLAYING) {
-        sound.playPylonClick();
+        sound.playPlatformSwitch(idx);
       }
     },
     onOverlayAction: () => {
@@ -301,9 +303,13 @@
       const hadGustWarning = Boolean(sim.upcomingGust);
       const hadStormWarning = Boolean(sim.upcomingStormStage);
       const prevStormStage = sim.stormStage || 0;
+      const hadGyroActive = Boolean(sim.gyroActive);
 
       stepSimulation(sim, input, dt);
 
+      if (!hadGyroActive && sim.gyroActive) {
+        sound.playGyroActivate();
+      }
       if ((sim.gravityShiftCount || 0) > prevGravityShifts) {
         sound.playGravityShift();
       } else if (
@@ -661,13 +667,22 @@
   }
 
   /* ------------------------------------------------------------------------ */
-  /* Procedural Web Audio Sound Engine                                        */
+  /* Original Procedural Web Audio Sound Engine (Zero external assets)        */
   /* ------------------------------------------------------------------------ */
   function createSoundEngine() {
     let enabled = true;
     let audioCtx = null;
+    let ambienceFilter = null;
+    let ambienceGain = null;
+    let ambienceOsc = null;
+    let ambienceDroneGain = null;
     let windGain = null;
     let windFilter = null;
+    let cableOsc = null;
+    let cableFilter = null;
+    let cableGain = null;
+    let servoOsc = null;
+    let servoGain = null;
     let gyroOsc = null;
     let gyroGain = null;
     let lastWarnAt = 0;
@@ -690,27 +705,78 @@
       const bufferSize = audioCtx.sampleRate * 2;
       const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
+      let lastOut = 0;
       for (let i = 0; i < bufferSize; i++) {
-        data[i] = Math.random() * 2 - 1;
+        const white = Math.random() * 2 - 1;
+        // Softly shaped noise yields warmer alpine air & richer wind texture
+        lastOut = (lastOut + 0.06 * white) / 1.06;
+        data[i] = white * 0.55 + lastOut * 1.4;
       }
 
-      const noise = audioCtx.createBufferSource();
-      noise.buffer = noiseBuffer;
-      noise.loop = true;
+      // 1. Background mountain ambience bed (lowpass alpine air + harmonic drone)
+      const ambNoise = audioCtx.createBufferSource();
+      ambNoise.buffer = noiseBuffer;
+      ambNoise.loop = true;
+      ambienceFilter = audioCtx.createBiquadFilter();
+      ambienceFilter.type = 'lowpass';
+      ambienceFilter.frequency.value = 145;
+      ambienceGain = audioCtx.createGain();
+      ambienceGain.gain.value = 0;
+      ambNoise.connect(ambienceFilter);
+      ambienceFilter.connect(ambienceGain);
+      ambienceGain.connect(audioCtx.destination);
+      ambNoise.start();
 
+      ambienceOsc = audioCtx.createOscillator();
+      ambienceOsc.type = 'sine';
+      ambienceOsc.frequency.value = 110;
+      ambienceDroneGain = audioCtx.createGain();
+      ambienceDroneGain.gain.value = 0;
+      ambienceOsc.connect(ambienceDroneGain);
+      ambienceDroneGain.connect(audioCtx.destination);
+      ambienceOsc.start();
+
+      // 2. Dynamic crosswind & gust noise channel
+      const windNoise = audioCtx.createBufferSource();
+      windNoise.buffer = noiseBuffer;
+      windNoise.loop = true;
       windFilter = audioCtx.createBiquadFilter();
       windFilter.type = 'bandpass';
       windFilter.frequency.value = 340;
       windFilter.Q.value = 1.6;
-
       windGain = audioCtx.createGain();
       windGain.gain.value = 0;
-
-      noise.connect(windFilter);
+      windNoise.connect(windFilter);
       windFilter.connect(windGain);
       windGain.connect(audioCtx.destination);
-      noise.start();
+      windNoise.start();
 
+      // 3. Cable haulage movement hum (proportional to cableSpeed & cableSway)
+      cableOsc = audioCtx.createOscillator();
+      cableOsc.type = 'triangle';
+      cableOsc.frequency.value = 84;
+      cableFilter = audioCtx.createBiquadFilter();
+      cableFilter.type = 'bandpass';
+      cableFilter.frequency.value = 220;
+      cableFilter.Q.value = 1.2;
+      cableGain = audioCtx.createGain();
+      cableGain.gain.value = 0;
+      cableOsc.connect(cableFilter);
+      cableFilter.connect(cableGain);
+      cableGain.connect(audioCtx.destination);
+      cableOsc.start();
+
+      // 4. Platform suspension & gimbal servo movement channel
+      servoOsc = audioCtx.createOscillator();
+      servoOsc.type = 'sine';
+      servoOsc.frequency.value = 148;
+      servoGain = audioCtx.createGain();
+      servoGain.gain.value = 0;
+      servoOsc.connect(servoGain);
+      servoGain.connect(audioCtx.destination);
+      servoOsc.start();
+
+      // 5. Cable-sheave gyroscope rotor channel
       gyroOsc = audioCtx.createOscillator();
       gyroOsc.type = 'triangle';
       gyroOsc.frequency.value = 118;
@@ -721,7 +787,7 @@
       gyroOsc.start();
     }
 
-    function playTone(frequency, duration, type = 'sine', volume = 0.04, delay = 0) {
+    function playTone(frequency, duration, type = 'sine', volume = 0.04, delay = 0, endFreq = null) {
       const ctx = ensureContext();
       if (!ctx) return;
       const start = ctx.currentTime + delay;
@@ -729,6 +795,9 @@
       const gain = ctx.createGain();
       osc.type = type;
       osc.frequency.setValueAtTime(frequency, start);
+      if (endFreq != null) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), start + duration);
+      }
       gain.gain.setValueAtTime(0.0001, start);
       gain.gain.linearRampToValueAtTime(volume, start + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
@@ -739,10 +808,14 @@
     }
 
     function silenceAmbient() {
-      if (!audioCtx || !windGain || !gyroGain) return;
+      if (!audioCtx) return;
       const now = audioCtx.currentTime;
-      windGain.gain.setTargetAtTime(0, now, 0.08);
-      gyroGain.gain.setTargetAtTime(0, now, 0.06);
+      if (ambienceGain) ambienceGain.gain.setTargetAtTime(0, now, 0.12);
+      if (ambienceDroneGain) ambienceDroneGain.gain.setTargetAtTime(0, now, 0.12);
+      if (windGain) windGain.gain.setTargetAtTime(0, now, 0.08);
+      if (cableGain) cableGain.gain.setTargetAtTime(0, now, 0.08);
+      if (servoGain) servoGain.gain.setTargetAtTime(0, now, 0.06);
+      if (gyroGain) gyroGain.gain.setTargetAtTime(0, now, 0.06);
     }
 
     return {
@@ -755,12 +828,23 @@
         else ensureContext();
       },
       silenceAmbient,
+      playUiClick() {
+        playTone(560, 0.045, 'triangle', 0.024, 0, 740);
+      },
       playStart() {
-        playTone(440, 0.1, 'sine', 0.04, 0);
-        playTone(587.33, 0.14, 'sine', 0.035, 0.07);
+        playTone(440, 0.11, 'sine', 0.04, 0);
+        playTone(587.33, 0.15, 'sine', 0.036, 0.07);
+      },
+      playGyroActivate() {
+        playTone(230, 0.16, 'triangle', 0.036, 0, 560);
+        playTone(460, 0.14, 'sine', 0.024, 0.04, 780);
+      },
+      playPlatformSwitch(idx = 0) {
+        const notes = [330, 392, 466.16];
+        playTone(notes[idx % notes.length], 0.07, 'sine', 0.03, 0, notes[idx % notes.length] * 1.12);
       },
       playPylonClick() {
-        playTone(215, 0.05, 'triangle', 0.028);
+        playTone(215, 0.055, 'triangle', 0.028);
       },
       playJolt() {
         playTone(135, 0.14, 'sawtooth', 0.048, 0);
@@ -777,7 +861,8 @@
       playVictory() {
         playTone(523.25, 0.16, 'sine', 0.045, 0);
         playTone(659.25, 0.16, 'sine', 0.045, 0.09);
-        playTone(783.99, 0.24, 'sine', 0.05, 0.18);
+        playTone(783.99, 0.18, 'sine', 0.048, 0.18);
+        playTone(1046.5, 0.30, 'triangle', 0.042, 0.28);
       },
       playCrash() {
         playTone(170, 0.22, 'sawtooth', 0.045, 0);
@@ -791,11 +876,36 @@
         }
         const now = audioCtx.currentTime;
         const windNorm = Math.min(1, currentSim.windSpeed / 82);
-        windFilter.frequency.setTargetAtTime(240 + windNorm * 680, now, 0.12);
-        windGain.gain.setTargetAtTime(0.008 + windNorm * 0.045, now, 0.12);
 
-        gyroOsc.frequency.setTargetAtTime(95 + (currentSim.gyroRpm / 9400) * 110, now, 0.08);
-        gyroGain.gain.setTargetAtTime(currentSim.gyroActive ? 0.024 : 0.004, now, 0.06);
+        // Background mountain ambience & calm valley resonance
+        if (ambienceGain && ambienceDroneGain) {
+          ambienceGain.gain.setTargetAtTime(0.015 + windNorm * 0.012, now, 0.18);
+          ambienceDroneGain.gain.setTargetAtTime(0.0045, now, 0.2);
+          if (ambienceOsc) ambienceOsc.frequency.setTargetAtTime(108 + Math.sin(timeSec * 0.4) * 4, now, 0.25);
+        }
+
+        // Dynamic wind & gust audio
+        windFilter.frequency.setTargetAtTime(240 + windNorm * 720, now, 0.12);
+        windGain.gain.setTargetAtTime(0.008 + windNorm * 0.050, now, 0.12);
+
+        // Cable haulage movement & harmonic sway hum
+        if (cableOsc && cableGain) {
+          const swayMag = Math.min(1, Math.abs(currentSim.cableSwayVelocity || 0) * 18);
+          const moveSpeed = Math.min(1.5, (currentSim.cableSpeed || 0.02) * 35);
+          cableOsc.frequency.setTargetAtTime(74 + moveSpeed * 28 + swayMag * 32, now, 0.09);
+          cableGain.gain.setTargetAtTime(0.005 + moveSpeed * 0.004 + swayMag * 0.012, now, 0.09);
+        }
+
+        // Platform rotational movement & gimbal suspension hum
+        if (servoOsc && servoGain) {
+          const rotMag = Math.min(1, Math.abs(currentSim.angularVelocity || 0) * 0.75 + Math.abs(currentSim.smoothedSteer || 0) * 0.45);
+          servoOsc.frequency.setTargetAtTime(135 + rotMag * 95, now, 0.07);
+          servoGain.gain.setTargetAtTime(rotMag > 0.05 ? 0.003 + rotMag * 0.011 : 0.001, now, 0.07);
+        }
+
+        // Gyroscope rotor turbine hum
+        gyroOsc.frequency.setTargetAtTime(95 + (currentSim.gyroRpm / 9400) * 115, now, 0.08);
+        gyroGain.gain.setTargetAtTime(currentSim.gyroActive ? 0.025 : 0.004, now, 0.06);
 
         const minStab = currentSim.triplePlatform && currentSim.platforms && currentSim.platforms.length === 3
           ? Math.min(...currentSim.platforms.filter((p) => !p.clamped).map((p) => p.stabilityPct))
@@ -1530,21 +1640,23 @@
         ctx.closePath();
         ctx.fill();
 
-        // Success Docking Animation at Summit Station on WON
+        // Success Docking Animation at Summit Station on WON (beacon rings + summit rays)
         if (currentSim.state === GAME_STATES.WON) {
-          const ringPhase = noMotion ? 0.5 : (time * 1.4) % 1;
-          for (let r = 0; r < 2; r++) {
-            const p = (ringPhase + r * 0.5) % 1;
-            ctx.strokeStyle = `rgba(125, 211, 252, ${(1 - p) * 0.72})`;
-            ctx.lineWidth = 2;
+          const ringPhase = noMotion ? 0.5 : (time * 1.35) % 1;
+          for (let r = 0; r < 3; r++) {
+            const p = (ringPhase + r * 0.33) % 1;
+            ctx.strokeStyle = r % 2 === 0
+              ? `rgba(125, 211, 252, ${(1 - p) * 0.78})`
+              : `rgba(52, 211, 153, ${(1 - p) * 0.65})`;
+            ctx.lineWidth = 2.2;
             ctx.beginPath();
-            ctx.arc(end.x, end.y, 12 + p * 44, 0, Math.PI * 2);
+            ctx.arc(end.x, end.y, 12 + p * 54, 0, Math.PI * 2);
             ctx.stroke();
           }
           ctx.font = '700 10px "DM Mono", monospace';
           ctx.textAlign = 'center';
-          ctx.fillStyle = '#bae6fd';
-          ctx.fillText('DOCKED • SAFE', end.x - 10, end.y - 54);
+          ctx.fillStyle = '#a7f3d0';
+          ctx.fillText('DOCKED • SAFE', end.x - 10, end.y - 56);
         }
       }
 
@@ -1830,16 +1942,21 @@
           if (!noMotion && dt > 0) {
             p.x += p.vx * dt;
             p.y += p.vy * dt;
-            p.vy += 120 * dt;
+            p.vy += 0.28 * dt;
+            p.vx *= Math.max(0, 1 - dt * 0.45);
             p.life -= dt;
           }
           if (p.life <= 0) {
             celebrationParticles.splice(i, 1);
             continue;
           }
+          const alpha = Math.max(0, p.life / p.maxLife);
           ctx.fillStyle = p.color;
-          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-          ctx.fillRect(p.x * w, p.y * h, 4, 4);
+          ctx.globalAlpha = alpha;
+          const sz = p.size || 4;
+          ctx.beginPath();
+          ctx.arc(p.x * w, p.y * h, sz * 0.65, 0, Math.PI * 2);
+          ctx.fill();
         }
       }
       ctx.restore();
@@ -2105,17 +2222,18 @@
       },
       spawnCelebration() {
         if (noMotion) return;
-        const colors = ['#7dd3fc', '#fbbf24', '#e8f1f8', '#38bdf8'];
-        for (let i = 0; i < 32; i++) {
-          const angle = (i / 32) * Math.PI * 2;
-          const speed = 0.08 + Math.random() * 0.22;
+        const colors = ['#7dd3fc', '#fbbf24', '#34d399', '#e8f1f8', '#38bdf8'];
+        for (let i = 0; i < 48; i++) {
+          const angle = (i / 48) * Math.PI * 2 + (Math.random() - 0.5) * 0.14;
+          const speed = 0.08 + Math.random() * 0.26;
           celebrationParticles.push({
-            x: 0.92,
+            x: 0.90,
             y: 0.34,
             vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed - 0.14,
-            life: 1.5,
-            maxLife: 1.5,
+            vy: Math.sin(angle) * speed - 0.18,
+            size: 3 + (i % 3) * 1.4,
+            life: 1.9,
+            maxLife: 1.9,
             color: colors[i % colors.length]
           });
         }
