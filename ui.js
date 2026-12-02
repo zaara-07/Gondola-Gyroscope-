@@ -1,23 +1,25 @@
 /**
- * Pilot Console, HUD telemetry, overlays, and persistent route records.
+ * Home Screen, Modal Panels, Pilot Console, HUD telemetry, and persistent settings/records.
  */
 (function (global) {
   const GyroCable = (global.GyroCable = global.GyroCable || {});
 
-  const STORAGE_KEY = 'gyrocable.records.v1';
+  const RECORDS_KEY = 'gyrocable.records.v1';
+  const SETTINGS_KEY = 'gyrocable.settings.v1';
   const byId = (id) => document.getElementById(id);
 
-  function loadRecords() {
+  function loadJson(key, fallback) {
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
     } catch {
-      return {};
+      return fallback;
     }
   }
 
-  function saveRecords(records) {
+  function saveJson(key, value) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      localStorage.setItem(key, JSON.stringify(value));
     } catch {
       // Ignore storage quota or private browsing errors
     }
@@ -28,7 +30,17 @@
     return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
   }
 
-  function createUI({ onStart, onNextLevel, onPause, onRestart, onLevelChange, onSoundToggle }) {
+  function createUI({
+    onPlayFromHome,
+    onGoHome,
+    onStart,
+    onNextLevel,
+    onPause,
+    onRestart,
+    onLevelChange,
+    onSoundToggle,
+    onSettingsChange
+  }) {
     const { LEVELS } = GyroCable.Levels;
     const {
       GAME_STATES,
@@ -39,6 +51,11 @@
       getWindSpeed
     } = GyroCable.Physics;
 
+    const homeScreen = byId('home-screen');
+    const gameDeck = byId('game-deck');
+    const homeButton = byId('home-button');
+    const brandHome = byId('brand-home');
+
     const overlay = byId('game-overlay');
     const startButton = byId('start-button');
     const nextLevelButton = byId('next-level-button');
@@ -46,7 +63,66 @@
     const restartButton = byId('restart-button');
     const levelSelect = byId('level-select');
     const soundButton = byId('sound-toggle');
-    const records = loadRecords();
+    const homeSoundButton = byId('home-sound-button');
+
+    const modalBackdrop = byId('modal-backdrop');
+    const modalMap = {
+      levels: byId('modal-levels'),
+      howto: byId('modal-howto'),
+      settings: byId('modal-settings')
+    };
+    const settingSound = byId('setting-sound');
+    const settingShake = byId('setting-shake');
+    const settingGravity = byId('setting-gravity');
+    const resetRecordsBtn = byId('setting-reset-records');
+
+    let records = loadJson(RECORDS_KEY, {});
+    const settings = Object.assign(
+      { sound: true, shake: true, gravityGuide: true },
+      loadJson(SETTINGS_KEY, {})
+    );
+
+    let activeModal = null;
+
+    function syncSoundControls() {
+      const on = Boolean(settings.sound);
+      soundButton.setAttribute('aria-pressed', String(on));
+      soundButton.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on');
+      soundButton.textContent = on ? '♫' : '✕';
+
+      homeSoundButton.setAttribute('aria-pressed', String(on));
+      byId('home-sound-label').textContent = on ? 'SOUND: ON' : 'SOUND: OFF';
+
+      settingSound.checked = on;
+    }
+
+    function applySettings() {
+      settingShake.checked = Boolean(settings.shake);
+      settingGravity.checked = Boolean(settings.gravityGuide);
+      syncSoundControls();
+      saveJson(SETTINGS_KEY, settings);
+      onSoundToggle(Boolean(settings.sound));
+      onSettingsChange({ ...settings });
+    }
+
+    function openModal(name) {
+      activeModal = name;
+      modalBackdrop.hidden = false;
+      Object.entries(modalMap).forEach(([key, el]) => {
+        el.hidden = key !== name;
+      });
+      if (name === 'levels') renderLevelCards();
+    }
+
+    function closeModal() {
+      if (!activeModal) return false;
+      activeModal = null;
+      modalBackdrop.hidden = true;
+      Object.values(modalMap).forEach((el) => {
+        el.hidden = true;
+      });
+      return true;
+    }
 
     function populateRouteOptions() {
       const previous = levelSelect.value || LEVELS[0].id;
@@ -62,22 +138,68 @@
       levelSelect.value = previous;
     }
 
-    populateRouteOptions();
+    function renderLevelCards() {
+      const container = byId('level-cards');
+      container.textContent = '';
+      const currentId = levelSelect.value || LEVELS[0].id;
 
-    startButton.addEventListener('click', onStart);
-    nextLevelButton.addEventListener('click', onNextLevel);
-    pauseButton.addEventListener('click', onPause);
-    restartButton.addEventListener('click', onRestart);
-    levelSelect.addEventListener('change', () => onLevelChange(levelSelect.value));
+      LEVELS.forEach((level) => {
+        const rec = records[level.id];
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `level-card${level.id === currentId ? ' is-selected' : ''}`;
 
-    soundButton.addEventListener('click', () => {
-      const currentlyEnabled = soundButton.getAttribute('aria-pressed') === 'true';
-      const nextEnabled = !currentlyEnabled;
-      soundButton.setAttribute('aria-pressed', String(nextEnabled));
-      soundButton.setAttribute('aria-label', nextEnabled ? 'Turn sound off' : 'Turn sound on');
-      soundButton.textContent = nextEnabled ? '♫' : '✕';
-      onSoundToggle(nextEnabled);
-    });
+        const left = document.createElement('div');
+        const titleRow = document.createElement('div');
+        titleRow.className = 'level-card-title';
+
+        const title = document.createElement('strong');
+        title.textContent = level.name;
+
+        const diff = document.createElement('span');
+        diff.className = 'difficulty-tag';
+        diff.textContent = level.difficulty;
+        diff.style.color = level.color;
+
+        titleRow.append(title, diff);
+
+        const meta = document.createElement('div');
+        meta.className = 'level-card-meta';
+        const joltCount = (level.jolts && level.jolts.length) || 0;
+        const gustCount = (level.gusts && level.gusts.length) || 0;
+        meta.textContent = `${level.elevation} • ${level.duration}s • ${gustCount} GUSTS • ${joltCount} JOLTS`;
+
+        left.append(titleRow, meta);
+
+        const right = document.createElement('div');
+        right.className = 'level-card-right';
+
+        const starsRow = document.createElement('div');
+        starsRow.className = 'level-card-stars';
+        const earned = (rec && rec.stars) || 0;
+        for (let i = 1; i <= 3; i++) {
+          const img = document.createElement('img');
+          img.src = 'assets/summit-star.svg';
+          img.alt = '';
+          if (i > earned) img.classList.add('star-dim');
+          starsRow.append(img);
+        }
+
+        const score = document.createElement('span');
+        score.className = 'level-card-score';
+        score.textContent = rec ? `${rec.score} PTS • ${rec.avgStability}%` : 'UNPLAYED';
+
+        right.append(starsRow, score);
+        card.append(left, right);
+
+        card.addEventListener('click', () => {
+          closeModal();
+          onPlayFromHome(level.id);
+        });
+
+        container.append(card);
+      });
+    }
 
     function updateRouteBestLabel(levelId) {
       const rec = records[levelId];
@@ -89,13 +211,97 @@
       el.textContent = `BEST: ${rec.score} PTS • ${rec.avgStability}% AVG • ${'★'.repeat(rec.stars)}`;
     }
 
+    function updateHomeQueuedRoute(level) {
+      byId('home-selected-route').textContent = `${level.name} • ${level.difficulty} (${level.elevation})`;
+      byId('home-route-badge').textContent = `${LEVELS.length} ROUTES`;
+    }
+
+    // Wire Home Screen & Modal Events
+    byId('home-play-button').addEventListener('click', () => onPlayFromHome(levelSelect.value || LEVELS[0].id));
+    byId('home-levels-button').addEventListener('click', () => openModal('levels'));
+    byId('home-howto-button').addEventListener('click', () => openModal('howto'));
+    byId('home-settings-button').addEventListener('click', () => openModal('settings'));
+
+    brandHome.addEventListener('click', (event) => {
+      event.preventDefault();
+      closeModal();
+      onGoHome();
+    });
+    homeButton.addEventListener('click', () => {
+      closeModal();
+      onGoHome();
+    });
+
+    document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+      btn.addEventListener('click', closeModal);
+    });
+    modalBackdrop.addEventListener('click', (event) => {
+      if (event.target === modalBackdrop) closeModal();
+    });
+
+    // Sound & Settings listeners
+    const toggleSound = () => {
+      settings.sound = !settings.sound;
+      applySettings();
+    };
+    soundButton.addEventListener('click', toggleSound);
+    homeSoundButton.addEventListener('click', toggleSound);
+    settingSound.addEventListener('change', () => {
+      settings.sound = settingSound.checked;
+      applySettings();
+    });
+    settingShake.addEventListener('change', () => {
+      settings.shake = settingShake.checked;
+      applySettings();
+    });
+    settingGravity.addEventListener('change', () => {
+      settings.gravityGuide = settingGravity.checked;
+      applySettings();
+    });
+    resetRecordsBtn.addEventListener('click', () => {
+      records = {};
+      saveJson(RECORDS_KEY, records);
+      populateRouteOptions();
+      updateRouteBestLabel(levelSelect.value || LEVELS[0].id);
+      resetRecordsBtn.textContent = 'Cleared';
+      setTimeout(() => {
+        resetRecordsBtn.textContent = 'Reset';
+      }, 1200);
+    });
+
+    // Deck Controls
+    startButton.addEventListener('click', onStart);
+    nextLevelButton.addEventListener('click', onNextLevel);
+    pauseButton.addEventListener('click', onPause);
+    restartButton.addEventListener('click', onRestart);
+    levelSelect.addEventListener('change', () => onLevelChange(levelSelect.value));
+
+    populateRouteOptions();
+    applySettings();
+
     return {
       get selectedLevel() {
         return levelSelect.value || LEVELS[0].id;
       },
 
+      getSettings() {
+        return { ...settings };
+      },
+
+      closeModal,
+
+      isModalOpen() {
+        return Boolean(activeModal);
+      },
+
       isOverlayVisible() {
-        return !overlay.classList.contains('is-hidden');
+        return !homeScreen.hidden ? false : !overlay.classList.contains('is-hidden');
+      },
+
+      setScreen(isHome) {
+        homeScreen.hidden = !isHome;
+        gameDeck.hidden = isHome;
+        homeButton.hidden = isHome;
       },
 
       setLevel(level) {
@@ -107,6 +313,7 @@
         byId('weather-icon').textContent = level.wind > 0.55 ? '≋' : '◌';
         byId('weather-label').style.color = level.color;
         updateRouteBestLabel(level.id);
+        updateHomeQueuedRoute(level);
       },
 
       recordRunResult(sim) {
@@ -120,7 +327,7 @@
           stars: Math.max((prev && prev.stars) || 0, stars)
         };
         records[sim.level.id] = next;
-        saveRecords(records);
+        saveJson(RECORDS_KEY, records);
         populateRouteOptions();
         levelSelect.value = sim.level.id;
         updateRouteBestLabel(sim.level.id);
@@ -171,7 +378,7 @@
         byId('progress-value').textContent = `${Math.round(sim.progress * 100)}%`;
         byId('progress-fill').style.width = `${sim.progress * 100}%`;
         byId('hud-stability-value').textContent = `${stability}%`;
-        byId('hud-stability-value').style.color = stability > 72 ? 'var(--mint)' : stability > 40 ? 'var(--orange)' : 'var(--danger)';
+        byId('hud-stability-value').style.color = stability > 72 ? 'var(--blue-bright)' : stability > 40 ? 'var(--amber)' : 'var(--danger)';
         byId('score-value').textContent = String(sim.score);
         byId('timer-value').textContent = formatTime(sim.elapsed);
 
@@ -179,25 +386,23 @@
         byId('tilt-direction').textContent = Math.abs(angleDeg) < 1 ? '—' : angleDeg < 0 ? '↶' : '↷';
         const tiltRing = byId('tilt-ring');
         tiltRing.style.transform = `rotate(${Math.max(-45, Math.min(45, angleDeg))}deg)`;
-        tiltRing.style.borderColor = stability < 40 ? 'rgba(255, 139, 121, .55)' : 'rgba(131, 225, 192, .26)';
-        tiltRing.style.color = stability < 40 ? 'var(--danger)' : 'var(--mint)';
+        tiltRing.style.borderColor = stability < 40 ? 'rgba(248, 113, 113, .6)' : 'rgba(125, 211, 252, .3)';
+        tiltRing.style.color = stability < 40 ? 'var(--danger)' : 'var(--blue-bright)';
 
         byId('meter-needle').style.left = `${needlePosition}%`;
         byId('stability-meter').setAttribute('aria-valuenow', String(stability));
         byId('stability-percent').textContent = `${stability}%`;
         byId('stability-word').textContent = stability > 72 ? 'OPTIMAL' : stability > 40 ? 'CORRECTING' : 'CRITICAL';
-        byId('stability-word').style.color = stability > 72 ? 'var(--mint)' : stability > 40 ? 'var(--orange)' : 'var(--danger)';
+        byId('stability-word').style.color = stability > 72 ? 'var(--blue-bright)' : stability > 40 ? 'var(--amber)' : 'var(--danger)';
 
-        // Cable-sheave gyroscope RPM & charge meter
         const gyroPct = Math.round(sim.gyroCharge * 100);
         const rpmFormatted = Math.round(sim.gyroRpm).toLocaleString();
         byId('gyro-percent').textContent = `${gyroPct}%`;
         byId('gyro-fill').style.width = `${gyroPct}%`;
-        byId('gyro-fill').style.background = sim.gyroActive ? '#b2ffdf' : gyroPct < 20 ? 'var(--orange)' : 'var(--mint)';
+        byId('gyro-fill').style.background = sim.gyroActive ? '#bae6fd' : gyroPct < 20 ? 'var(--amber)' : 'var(--blue-bright)';
         byId('gyro-state').textContent = `${rpmFormatted} RPM`;
-        byId('gyro-state').style.color = sim.gyroActive ? '#b2ffdf' : gyroPct < 15 ? 'var(--orange)' : 'var(--mint)';
+        byId('gyro-state').style.color = sim.gyroActive ? '#bae6fd' : gyroPct < 15 ? 'var(--amber)' : 'var(--blue-bright)';
 
-        // Crosswind & cable sway readout
         const windSpeed = getWindSpeed(sim);
         byId('wind-fill').style.width = `${(windSpeed / maxWind) * 100}%`;
         byId('wind-value').textContent = String(windSpeed);
@@ -216,7 +421,6 @@
           byId('wind-caption').textContent = sim.level.subtitle;
         }
 
-        // Unified Hazard Alert (External Jolts + Crosswind Gusts)
         const gustAlert = byId('gust-alert');
         if (sim.state === GAME_STATES.PLAYING && sim.activeJolt) {
           gustAlert.hidden = false;
@@ -241,7 +445,6 @@
           gustAlert.hidden = true;
         }
 
-        // Live key highlight feedback
         const keyLeft = byId('key-left');
         const keyRight = byId('key-right');
         const keyGyro = byId('key-gyro');
@@ -253,9 +456,10 @@
         const active = sim.state === GAME_STATES.PLAYING;
         status.classList.toggle('is-active', active);
         status.classList.toggle('is-danger', (stability < 40 && active) || sim.state === GAME_STATES.LOST);
-        status.querySelector('i').style.background = stability < 40 && active ? 'var(--orange)' : '';
+        status.querySelector('i').style.background = stability < 40 && active ? 'var(--amber)' : '';
 
         const statusLabel = {
+          [GAME_STATES.HOME]: 'STANDBY',
           [GAME_STATES.READY]: 'READY',
           [GAME_STATES.PLAYING]: stability < 40 ? 'CAUTION' : 'ACTIVE',
           [GAME_STATES.PAUSED]: 'PAUSED',

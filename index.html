@@ -3,24 +3,84 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#0b1722">
-    <meta name="description" content="2D side-view mountain aerial tramway simulation. Stabilize tilting tramway platforms using a cable-sheave gyroscope.">
-    <title>GyroCable: Mountain Stabilization Challenge</title>
+    <meta name="theme-color" content="#0b121b">
+    <meta name="description" content="GYROCABLE — 2D side-view mountain aerial tramway stabilization game.">
+    <title>GYROCABLE — Mountain Stabilization Challenge</title>
     <link rel="icon" href="assets/gyro-mark.svg" type="image/svg+xml">
     <link rel="stylesheet" href="style.css">
   </head>
   <body>
     <main class="game-shell">
       <header class="topbar">
-        <a class="brand" href="#" aria-label="GyroCable home">
+        <a class="brand" id="brand-home" href="#" aria-label="GYROCABLE home screen">
           <img src="assets/gyro-mark.svg" alt="" width="34" height="34">
           <span>GYRO<span class="brand-accent">CABLE</span></span>
         </a>
-        <div class="topbar-meta"><span class="live-dot"></span> AERIAL TRAMWAY GYRO DECK</div>
-        <button class="icon-button" id="sound-toggle" type="button" aria-pressed="true" aria-label="Turn sound off" title="Toggle sound effects">♫</button>
+        <div class="topbar-meta"><span class="live-dot"></span> ALPINE AERIAL TRAMWAY</div>
+        <div class="topbar-actions">
+          <button class="pill-button" id="home-button" type="button" hidden title="Return to Home Screen">MENU</button>
+          <button class="icon-button" id="sound-toggle" type="button" aria-pressed="true" aria-label="Turn sound off" title="Toggle sound effects">♫</button>
+        </div>
       </header>
 
-      <section class="game-layout" aria-label="GyroCable tramway simulation">
+      <!-- =================================================================== -->
+      <!-- HOME SCREEN                                                         -->
+      <!-- =================================================================== -->
+      <section class="home-screen" id="home-screen" aria-label="GYROCABLE Home Screen">
+        <canvas id="home-canvas" aria-hidden="true"></canvas>
+        <div class="home-scrim" aria-hidden="true"></div>
+
+        <div class="home-content">
+          <div class="home-hero">
+            <div class="home-logo-row">
+              <img class="home-logo" src="assets/gyrocable-logo.svg" alt="GYROCABLE emblem" width="88" height="88">
+              <div>
+                <span class="eyebrow">MOUNTAIN STABILIZATION SIMULATION</span>
+                <h1 class="home-title">GYRO<span>CABLE</span></h1>
+              </div>
+            </div>
+
+            <p class="home-tagline">
+              Command high-altitude aerial tramways across swaying mountain spans. Counter crosswinds, cable sway, and sudden external jolts with your cable-sheave gyroscope.
+            </p>
+
+            <div class="home-menu" role="navigation" aria-label="Main Menu">
+              <button class="menu-primary" id="home-play-button" type="button">
+                <span>Play Game</span>
+                <span aria-hidden="true">→</span>
+              </button>
+              <button class="menu-button" id="home-levels-button" type="button">
+                <span>Level Selection</span>
+                <span class="menu-meta" id="home-route-badge">5 ROUTES</span>
+              </button>
+              <button class="menu-button" id="home-howto-button" type="button">
+                <span>How to Play</span>
+                <span class="menu-meta">GUIDE</span>
+              </button>
+              <button class="menu-button" id="home-settings-button" type="button">
+                <span>Settings</span>
+                <span class="menu-meta">AUDIO &amp; HUD</span>
+              </button>
+            </div>
+
+            <div class="home-status-bar">
+              <div class="queued-route">
+                <span class="queued-label">QUEUED ROUTE</span>
+                <strong id="home-selected-route">The First Ridge • EASY</strong>
+              </div>
+              <button class="home-sound-pill" id="home-sound-button" type="button" aria-pressed="true">
+                <span class="sound-dot"></span>
+                <span id="home-sound-label">SOUND: ON</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- ACTIVE SIMULATION DECK                                              -->
+      <!-- =================================================================== -->
+      <section class="game-layout" id="game-deck" aria-label="GyroCable tramway simulation" hidden>
         <div class="game-stage">
           <canvas id="game-canvas" aria-label="Side-view mountain aerial tramway crossing a swaying cable. Use Left and Right arrows or A and D to steer the cable-sheave gyroscope, and Space to spin up gyro damping."></canvas>
 
@@ -190,6 +250,97 @@
           </div>
         </aside>
       </section>
+
+      <!-- =================================================================== -->
+      <!-- MODALS: LEVEL SELECTION, HOW TO PLAY, SETTINGS                      -->
+      <!-- =================================================================== -->
+      <div class="modal-backdrop" id="modal-backdrop" hidden>
+        <div class="modal-dialog" id="modal-levels" role="dialog" aria-modal="true" aria-labelledby="modal-levels-title" hidden>
+          <div class="modal-header">
+            <div>
+              <span class="eyebrow">ALPINE NETWORK</span>
+              <h2 id="modal-levels-title">Level Selection</h2>
+            </div>
+            <button class="modal-close" type="button" data-close-modal aria-label="Close level selection">✕</button>
+          </div>
+          <div class="level-grid" id="level-cards"></div>
+        </div>
+
+        <div class="modal-dialog" id="modal-howto" role="dialog" aria-modal="true" aria-labelledby="modal-howto-title" hidden>
+          <div class="modal-header">
+            <div>
+              <span class="eyebrow">PILOT BRIEFING</span>
+              <h2 id="modal-howto-title">How to Play</h2>
+            </div>
+            <button class="modal-close" type="button" data-close-modal aria-label="Close how to play">✕</button>
+          </div>
+          <div class="howto-body">
+            <div class="howto-grid">
+              <div class="howto-card">
+                <h3>1. Cable-Sheave Gyroscope</h3>
+                <p>Use <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> to apply gyroscopic counter-torque and keep the tramway platform aligned with downward gravity (<span class="accent-blue">↓ 9.81 m/s²</span>).</p>
+              </div>
+              <div class="howto-card">
+                <h3>2. High-RPM Gyro Boost</h3>
+                <p>Hold <kbd>Space</kbd> to spin the sheave gyroscope up to <strong>9,400 RPM</strong>, sharply dampening heavy oscillation during severe gusts or jolts. Charge recovers automatically.</p>
+              </div>
+              <div class="howto-card">
+                <h3>3. Crosswinds &amp; Cable Sway</h3>
+                <p>Watch the wind vane and orange gust zones on the cable. Sustained crosswinds induce harmonic cable sway that pushes the platform sideways.</p>
+              </div>
+              <div class="howto-card">
+                <h3>4. External Jolts &amp; Win/Lose</h3>
+                <p>Red diamond markers warn of sudden shock impulses (ice impacts, splice jolts). Reach <strong>100% progress</strong> without exceeding the tilt limit (0% stability) to win.</p>
+              </div>
+            </div>
+            <div class="howto-shortcuts">
+              <span><kbd>P</kbd> / <kbd>Esc</kbd> Pause</span>
+              <span><kbd>R</kbd> Restart Route</span>
+              <span><kbd>Enter</kbd> Launch / Retry</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-dialog" id="modal-settings" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title" hidden>
+          <div class="modal-header">
+            <div>
+              <span class="eyebrow">SYSTEM PREFERENCES</span>
+              <h2 id="modal-settings-title">Settings</h2>
+            </div>
+            <button class="modal-close" type="button" data-close-modal aria-label="Close settings">✕</button>
+          </div>
+          <div class="settings-list">
+            <label class="setting-row">
+              <div>
+                <strong>Sound Effects &amp; Alpine Audio</strong>
+                <span>Wind ambience, gyro rotor hum, jolt impacts, and alerts</span>
+              </div>
+              <input type="checkbox" id="setting-sound" checked>
+            </label>
+            <label class="setting-row">
+              <div>
+                <strong>Impact Camera Shake</strong>
+                <span>Subtle screen vibration during external jolts and critical tilt</span>
+              </div>
+              <input type="checkbox" id="setting-shake" checked>
+            </label>
+            <label class="setting-row">
+              <div>
+                <strong>Gravity Plumb-Line Vector</strong>
+                <span>Display downward gravity reference line on tramway sheave</span>
+              </div>
+              <input type="checkbox" id="setting-gravity" checked>
+            </label>
+            <div class="setting-row setting-danger-row">
+              <div>
+                <strong>Reset Saved Records</strong>
+                <span>Clear all best scores and star ratings across routes</span>
+              </div>
+              <button class="danger-button" id="setting-reset-records" type="button">Reset</button>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <footer class="page-footer">
         <span>GYROCABLE TRAMWAY SYSTEMS</span>

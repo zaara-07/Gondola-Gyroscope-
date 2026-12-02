@@ -21,6 +21,9 @@
       }
       if (event.repeat) return;
 
+      if (event.key === 'Escape' && handlers.onEscape && handlers.onEscape()) {
+        return;
+      }
       if (key === 'p' || event.key === 'Escape') {
         handlers.onPause && handlers.onPause();
         return;

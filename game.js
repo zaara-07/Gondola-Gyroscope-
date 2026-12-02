@@ -1,6 +1,6 @@
 /**
- * Main game loop, consistent state-machine controller, procedural audio engine,
- * and 2D side-view mountain aerial tramway Canvas renderer.
+ * Main game loop, consistent state-machine controller, Home Screen backdrop renderer,
+ * procedural audio engine, and 2D side-view mountain aerial tramway Canvas renderer.
  */
 (function (global) {
   const GyroCable = (global.GyroCable = global.GyroCable || {});
@@ -18,27 +18,42 @@
   const { createControls } = GyroCable.Controls;
   const { createUI } = GyroCable.UI;
 
+  const homeCanvas = document.getElementById('home-canvas');
+  const homeCtx = homeCanvas.getContext('2d');
   const canvas = document.getElementById('game-canvas');
   const context = canvas.getContext('2d');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const sound = createSoundEngine();
-  const renderer = createSceneRenderer(canvas, context, { reducedMotion });
+  let userSettings = { sound: true, shake: true, gravityGuide: true };
 
-  let sim = createSimulation(getLevel('first-ridge'));
+  const homeRenderer = createHomeBackdropRenderer(homeCanvas, homeCtx, { reducedMotion });
+  const renderer = createSceneRenderer(canvas, context, {
+    reducedMotion,
+    getSettings: () => userSettings
+  });
+
+  let sim = createSimulation(getLevel('first-ridge'), GAME_STATES.HOME);
   let endStateHandled = false;
   let lastFrame = 0;
 
   const ui = createUI({
+    onPlayFromHome: playFromHome,
+    onGoHome: goHome,
     onStart: startRun,
     onNextLevel: goToNextLevel,
     onPause: togglePause,
     onRestart: restartRun,
     onLevelChange: changeLevel,
-    onSoundToggle: (enabled) => sound.setEnabled(enabled)
+    onSoundToggle: (enabled) => sound.setEnabled(enabled),
+    onSettingsChange: (next) => {
+      userSettings = next;
+    }
   });
+  userSettings = ui.getSettings();
 
   const controls = createControls({
+    onEscape: () => ui.closeModal(),
     onPause: togglePause,
     onRestart: restartRun,
     onOverlayAction: () => {
@@ -48,8 +63,26 @@
     }
   });
 
-  function launchFreshRun() {
-    sim = createSimulation(getLevel(ui.selectedLevel));
+  function playFromHome(levelId) {
+    const target = getLevel(levelId || ui.selectedLevel);
+    ui.setScreen(false);
+    ui.setLevel(target);
+    resizeAllCanvases();
+    launchFreshRun(target.id);
+  }
+
+  function goHome() {
+    sound.silenceAmbient();
+    sim = createSimulation(getLevel(ui.selectedLevel), GAME_STATES.HOME);
+    endStateHandled = false;
+    ui.setPaused(false);
+    ui.setScreen(true);
+    ui.setLevel(sim.level);
+    resizeAllCanvases();
+  }
+
+  function launchFreshRun(levelId = ui.selectedLevel) {
+    sim = createSimulation(getLevel(levelId), GAME_STATES.READY);
     transitionState(sim, GAME_STATES.PLAYING);
     endStateHandled = false;
     renderer.resetParticles();
@@ -61,6 +94,10 @@
   }
 
   function startRun() {
+    if (sim.state === GAME_STATES.HOME) {
+      playFromHome(ui.selectedLevel);
+      return;
+    }
     if (sim.state === GAME_STATES.PAUSED) {
       transitionState(sim, GAME_STATES.PLAYING);
       ui.setPaused(false);
@@ -70,7 +107,7 @@
   }
 
   function restartRun() {
-    if (sim.state === GAME_STATES.READY) return;
+    if (sim.state === GAME_STATES.HOME || sim.state === GAME_STATES.READY) return;
     launchFreshRun();
   }
 
@@ -78,11 +115,11 @@
     const next = getNextLevel(sim.level.id);
     if (!next) return;
     ui.setLevel(next);
-    startRun();
+    launchFreshRun(next.id);
   }
 
   function changeLevel(id) {
-    sim = createSimulation(getLevel(id));
+    sim = createSimulation(getLevel(id), GAME_STATES.READY);
     endStateHandled = false;
     renderer.resetParticles();
     ui.setPaused(false);
@@ -98,6 +135,7 @@
   }
 
   function togglePause() {
+    if (sim.state === GAME_STATES.HOME || ui.isModalOpen()) return;
     if (sim.state === GAME_STATES.PLAYING) {
       transitionState(sim, GAME_STATES.PAUSED);
       ui.setPaused(true);
@@ -156,18 +194,36 @@
     }
   }
 
-  function resizeCanvas() {
-    const bounds = canvas.getBoundingClientRect();
+  function sizeCanvasToDisplay(target, ctx) {
+    const bounds = target.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.max(1, Math.round(bounds.width * dpr));
-    canvas.height = Math.max(1, Math.round(bounds.height * dpr));
-    context.setTransform(dpr, 0, 0, dpr, 0, 0);
-    renderer.draw(sim, 0, 0);
+    target.width = Math.max(1, Math.round(bounds.width * dpr));
+    target.height = Math.max(1, Math.round(bounds.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function resizeAllCanvases() {
+    if (sim.state === GAME_STATES.HOME) {
+      sizeCanvasToDisplay(homeCanvas, homeCtx);
+      homeRenderer.draw(lastFrame / 1000 || 0, 0);
+    } else {
+      sizeCanvasToDisplay(canvas, context);
+      renderer.draw(sim, lastFrame / 1000 || 0, 0);
+    }
   }
 
   function frame(timestamp) {
     const dt = lastFrame ? Math.min((timestamp - lastFrame) / 1000, 0.05) : 0;
     lastFrame = timestamp;
+    const timeSec = timestamp / 1000;
+
+    if (sim.state === GAME_STATES.HOME) {
+      homeRenderer.draw(timeSec, dt);
+      requestAnimationFrame(frame);
+      return;
+    }
+
     const input = controls.getInput();
 
     if (sim.state === GAME_STATES.PLAYING) {
@@ -181,11 +237,11 @@
       } else if (sim.crossedTowers.size > prevTowers) {
         sound.playPylonClick();
       }
-      sound.updateAmbient(sim, timestamp / 1000);
+      sound.updateAmbient(sim, timeSec);
     }
 
     const renderDt = sim.state === GAME_STATES.PAUSED ? 0 : dt;
-    renderer.draw(sim, timestamp / 1000, renderDt);
+    renderer.draw(sim, timeSec, renderDt);
     ui.update(sim, input);
 
     if (sim.state === GAME_STATES.WON || sim.state === GAME_STATES.LOST) {
@@ -354,9 +410,253 @@
   }
 
   /* ------------------------------------------------------------------------ */
+  /* Animated Home Screen Mountain, Cloud & Dual Cable Car Renderer           */
+  /* ------------------------------------------------------------------------ */
+  function createHomeBackdropRenderer(targetCanvas, ctx, { reducedMotion: noMotion }) {
+    const clouds = [
+      { x: 0.14, y: 0.18, w: 170, h: 24, speed: 0.011, alpha: 0.09 },
+      { x: 0.48, y: 0.12, w: 220, h: 28, speed: 0.008, alpha: 0.07 },
+      { x: 0.78, y: 0.25, w: 155, h: 20, speed: 0.014, alpha: 0.10 },
+      { x: 0.32, y: 0.32, w: 190, h: 22, speed: 0.009, alpha: 0.06 },
+      { x: 0.92, y: 0.16, w: 140, h: 18, speed: 0.012, alpha: 0.08 }
+    ];
+
+    const stars = Array.from({ length: 34 }, (_, i) => ({
+      x: ((i * 73 + 19) % 100) / 100,
+      y: ((i * 37 + 11) % 44) / 100,
+      r: 0.8 + (i % 3) * 0.5,
+      phase: i * 0.9
+    }));
+
+    function drawRidge(w, h, peaks, baseY, color, snowColor) {
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      peaks.forEach((ratio, idx) => {
+        const x = (idx / (peaks.length - 1)) * w;
+        const y = baseY - ratio * h;
+        ctx.lineTo(x, y);
+      });
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+
+      if (snowColor) {
+        ctx.fillStyle = snowColor;
+        for (let i = 1; i < peaks.length - 1; i += 2) {
+          const px = (i / (peaks.length - 1)) * w;
+          const py = baseY - peaks[i] * h;
+          const capH = Math.max(14, peaks[i] * h * 0.19);
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(px - capH * 1.15, py + capH);
+          ctx.lineTo(px - capH * 0.25, py + capH * 0.72);
+          ctx.lineTo(px + capH * 0.25, py + capH * 0.92);
+          ctx.lineTo(px + capH * 1.15, py + capH);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+
+    function drawCableLineAndCar(w, h, time, cfg) {
+      const pointAt = (t) => {
+        const x = w * (cfg.x0 + (cfg.x1 - cfg.x0) * t);
+        const sag = Math.sin(t * Math.PI) * cfg.sag * h;
+        const y = h * (cfg.y0 + (cfg.y1 - cfg.y0) * t) + sag;
+        return { x, y };
+      };
+
+      // Support pylons
+      cfg.towers.forEach((towerT) => {
+        const pt = pointAt(towerT);
+        ctx.strokeStyle = cfg.towerColor;
+        ctx.lineWidth = cfg.scale * 3.2;
+        ctx.beginPath();
+        ctx.moveTo(pt.x - 4 * cfg.scale, pt.y + 2);
+        ctx.lineTo(pt.x - 11 * cfg.scale, h);
+        ctx.moveTo(pt.x + 4 * cfg.scale, pt.y + 2);
+        ctx.lineTo(pt.x + 11 * cfg.scale, h);
+        ctx.stroke();
+
+        ctx.fillStyle = cfg.cableColor;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y + 1, 3.6 * cfg.scale, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Cable
+      ctx.strokeStyle = cfg.cableColor;
+      ctx.lineWidth = 1.8 * cfg.scale;
+      ctx.beginPath();
+      for (let i = 0; i <= 50; i++) {
+        const p = pointAt(i / 50);
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+
+      // Animated Cable Car position (smooth ping-pong or wrap)
+      const rawT = noMotion ? cfg.initialT : ((time * cfg.speed + cfg.phase) % 1);
+      const t = cfg.reverse ? 1 - rawT : rawT;
+      const pt = pointAt(t);
+      const pAhead = pointAt(Math.min(1, t + 0.006));
+      const pBehind = pointAt(Math.max(0, t - 0.006));
+      const slope = Math.atan2(pAhead.y - pBehind.y, pAhead.x - pBehind.x);
+      const sway = noMotion ? 0 : Math.sin(time * 2.1 + cfg.phase * 6) * 0.07;
+
+      const s = cfg.scale;
+      const arm = 38 * s;
+      const carW = 46 * s;
+      const carH = 30 * s;
+
+      // Sheave carriage
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(slope);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-11 * s, -4 * s, 22 * s, 4 * s);
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(0, 2 * s, 5 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Suspension rod + cabin
+      const cx = pt.x + Math.sin(sway) * arm;
+      const cy = pt.y + Math.cos(sway) * arm;
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2.6 * s;
+      ctx.beginPath();
+      ctx.moveTo(pt.x, pt.y + 3 * s);
+      ctx.lineTo(cx, cy - carH * 0.45);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(sway);
+
+      drawRoundedRect(ctx, -carW / 2, -carH / 2, carW, carH, 5 * s);
+      ctx.fillStyle = cfg.cabinFill;
+      ctx.fill();
+      ctx.strokeStyle = cfg.cabinStroke;
+      ctx.lineWidth = 1.4 * s;
+      ctx.stroke();
+
+      drawRoundedRect(ctx, -carW * 0.36, -carH * 0.27, carW * 0.72, carH * 0.42, 3 * s);
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.75)';
+      ctx.fill();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-carW * 0.32, carH * 0.25, carW * 0.64, 2.2 * s);
+      ctx.restore();
+    }
+
+    return {
+      draw(time, dt) {
+        const w = targetCanvas.clientWidth;
+        const h = targetCanvas.clientHeight;
+        if (!w || !h) return;
+
+        // Sky gradient (blue + dark slate)
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, '#09111b');
+        sky.addColorStop(0.52, '#172b42');
+        sky.addColorStop(1, '#3b5978');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, h);
+
+        // High-altitude stars
+        stars.forEach((st) => {
+          const twinkle = noMotion ? 0.5 : 0.35 + 0.35 * Math.sin(time * 1.8 + st.phase);
+          ctx.fillStyle = `rgba(219, 234, 254, ${twinkle})`;
+          ctx.beginPath();
+          ctx.arc(st.x * w, st.y * h, st.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Alpine moon / glacier glow
+        const moonX = w * 0.78;
+        const moonY = h * 0.22;
+        const glow = ctx.createRadialGradient(moonX, moonY, 4, moonX, moonY, Math.min(w, h) * 0.24);
+        glow.addColorStop(0, 'rgba(125, 211, 252, 0.34)');
+        glow.addColorStop(1, 'rgba(125, 211, 252, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, Math.min(w, h) * 0.24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.88)';
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, Math.max(16, w * 0.018), 0, Math.PI * 2);
+        ctx.fill();
+
+        // Far mountain ridge
+        drawRidge(w, h, [0.12, 0.34, 0.18, 0.44, 0.24, 0.38, 0.16], h * 0.64, '#2d445c', 'rgba(219, 234, 254, 0.30)');
+
+        // Drifting clouds (behind mid peaks)
+        clouds.forEach((c) => {
+          if (!noMotion && dt > 0) {
+            c.x = (c.x + c.speed * dt) % 1.28;
+          }
+          const cx = (c.x - 0.14) * w;
+          const cy = c.y * h;
+          ctx.fillStyle = `rgba(219, 234, 254, ${c.alpha})`;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, c.w * 0.5, c.h * 0.55, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx - c.w * 0.25, cy + 5, c.w * 0.3, c.h * 0.42, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx + c.w * 0.26, cy + 4, c.w * 0.34, c.h * 0.45, 0, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Mid mountain ridge + mid-ground cable car
+        drawRidge(w, h, [0.22, 0.49, 0.26, 0.56, 0.31, 0.46, 0.2], h * 0.78, '#1e2f42', 'rgba(219, 234, 254, 0.24)');
+
+        drawCableLineAndCar(w, h, time, {
+          x0: 0.36,
+          y0: 0.62,
+          x1: 1.02,
+          y1: 0.36,
+          sag: 0.032,
+          towers: [0.46, 0.85],
+          speed: 0.042,
+          phase: 0.2,
+          reverse: true,
+          initialT: 0.55,
+          scale: 0.72,
+          cableColor: 'rgba(148, 190, 232, 0.45)',
+          towerColor: 'rgba(20, 32, 46, 0.78)',
+          cabinFill: '#1a2c40',
+          cabinStroke: 'rgba(125, 211, 252, 0.55)'
+        });
+
+        // Near dark-grey alpine ridge + foreground hero cable car
+        drawRidge(w, h, [0.16, 0.38, 0.21, 0.45, 0.22, 0.32, 0.14], h * 0.94, '#111b27', 'rgba(186, 230, 253, 0.14)');
+
+        drawCableLineAndCar(w, h, time, {
+          x0: 0.25,
+          y0: 0.82,
+          x1: 0.98,
+          y1: 0.28,
+          sag: 0.038,
+          towers: [0.35, 0.78],
+          speed: 0.055,
+          phase: 0.15,
+          reverse: false,
+          initialT: 0.48,
+          scale: 1.05,
+          cableColor: 'rgba(203, 224, 247, 0.78)',
+          towerColor: 'rgba(15, 23, 34, 0.92)',
+          cabinFill: '#1e3247',
+          cabinStroke: '#93d5ff'
+        });
+      }
+    };
+  }
+
+  /* ------------------------------------------------------------------------ */
   /* 2D Side-View Mountain Aerial Tramway Canvas Renderer                     */
   /* ------------------------------------------------------------------------ */
-  function createSceneRenderer(targetCanvas, ctx, { reducedMotion: noMotion }) {
+  function createSceneRenderer(targetCanvas, ctx, { reducedMotion: noMotion, getSettings }) {
     const motes = Array.from({ length: 30 }, (_, i) => ({
       x: ((i * 97) % 100) / 100,
       y: ((i * 53) % 85) / 100,
@@ -426,7 +726,7 @@
       const driftDir = Math.sign(windForce) || 1;
       const driftSpeed = 1 + Math.abs(windForce) * 2.2;
       ctx.save();
-      ctx.fillStyle = 'rgba(235, 246, 244, 0.07)';
+      ctx.fillStyle = 'rgba(226, 240, 254, 0.08)';
       clouds.forEach((cloud) => {
         if (!noMotion && dt > 0) {
           cloud.x = (cloud.x + dt * cloud.speed * driftDir * driftSpeed + 1.3) % 1.3;
@@ -494,7 +794,7 @@
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
-      ctx.strokeStyle = 'rgba(221, 232, 215, 0.16)';
+      ctx.strokeStyle = 'rgba(203, 224, 247, 0.16)';
       ctx.lineWidth = 2;
       ctx.stroke();
 
@@ -505,7 +805,7 @@
         const y = terrainY(w, h, x) + 12 + ((i * 19) % 24);
         const size = 9 + ((i * 11) % 16);
         const color = i % 2 === 0 ? palette.pineDark : palette.pineLight;
-        ctx.fillStyle = '#3c362c';
+        ctx.fillStyle = '#2d2d34';
         ctx.fillRect(x - 1, y - 3, 2, size * 0.25);
         ctx.fillStyle = color;
         ctx.beginPath();
@@ -526,7 +826,7 @@
         const top = cablePoint(w, h, at, currentSim);
         const groundY = Math.max(top.y + 44, terrainY(w, h, top.x) + 10);
 
-        ctx.strokeStyle = 'rgba(24, 44, 48, 0.9)';
+        ctx.strokeStyle = 'rgba(20, 31, 44, 0.92)';
         ctx.lineWidth = 3.2;
         ctx.beginPath();
         ctx.moveTo(top.x - 4, top.y + 3);
@@ -536,7 +836,7 @@
         ctx.stroke();
 
         ctx.lineWidth = 1.4;
-        ctx.strokeStyle = 'rgba(182, 212, 210, 0.22)';
+        ctx.strokeStyle = 'rgba(148, 190, 232, 0.24)';
         for (let r = 0; r < 4; r++) {
           const t0 = r / 4;
           const t1 = (r + 1) / 4;
@@ -552,15 +852,15 @@
           ctx.stroke();
         }
 
-        ctx.strokeStyle = '#cfe2dc';
+        ctx.strokeStyle = '#cbd5e1';
         ctx.lineWidth = 2.2;
         ctx.beginPath();
         ctx.moveTo(top.x - 13, top.y + 1);
         ctx.lineTo(top.x + 13, top.y + 1);
         ctx.stroke();
 
-        ctx.fillStyle = '#182f35';
-        ctx.strokeStyle = '#9ac6be';
+        ctx.fillStyle = '#142233';
+        ctx.strokeStyle = '#7dd3fc';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.arc(top.x, top.y + 1, 4.5, 0, Math.PI * 2);
@@ -568,7 +868,6 @@
         ctx.stroke();
       });
 
-      // Base & Summit tramway terminals
       [
         { pt: start, isSummit: false },
         { pt: end, isSummit: true }
@@ -576,12 +875,12 @@
         const deckY = pt.y + 44;
         const groundY = Math.max(deckY + 24, terrainY(w, h, pt.x) + 12);
 
-        ctx.fillStyle = '#193239';
+        ctx.fillStyle = '#162334';
         ctx.fillRect(pt.x - 24, deckY, 48, groundY - deckY);
-        ctx.fillStyle = '#2b4d55';
+        ctx.fillStyle = '#263a52';
         ctx.fillRect(pt.x - 28, deckY - 5, 56, 7);
 
-        ctx.strokeStyle = '#89b4b0';
+        ctx.strokeStyle = '#94a3b8';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(pt.x, pt.y);
@@ -590,14 +889,14 @@
 
         if (isSummit) {
           const wave = noMotion ? 0 : Math.sin(time * 5 + currentSim.crosswindForce * 2) * 3;
-          ctx.fillStyle = currentSim.state === GAME_STATES.WON ? '#83e1c0' : '#ffbf78';
+          ctx.fillStyle = currentSim.state === GAME_STATES.WON ? '#7dd3fc' : '#fbbf24';
           ctx.beginPath();
           ctx.moveTo(pt.x, pt.y - 26);
           ctx.lineTo(pt.x + 16, pt.y - 21 + wave);
           ctx.lineTo(pt.x, pt.y - 15);
           ctx.closePath();
           ctx.fill();
-          ctx.strokeStyle = '#d8eae4';
+          ctx.strokeStyle = '#e2e8f0';
           ctx.beginPath();
           ctx.moveTo(pt.x, pt.y);
           ctx.lineTo(pt.x, pt.y - 27);
@@ -605,10 +904,9 @@
         }
       });
 
-      // Primary track cable (reflects catenary sag + live harmonic cable sway)
       const segments = 68;
       ctx.lineWidth = 2.4;
-      ctx.strokeStyle = 'rgba(231, 238, 228, 0.85)';
+      ctx.strokeStyle = 'rgba(226, 238, 250, 0.85)';
       ctx.beginPath();
       for (let i = 0; i <= segments; i++) {
         const p = cablePoint(w, h, i / segments, currentSim);
@@ -617,9 +915,8 @@
       }
       ctx.stroke();
 
-      // Secondary haul cable
       ctx.lineWidth = 1;
-      ctx.strokeStyle = 'rgba(14, 30, 34, 0.72)';
+      ctx.strokeStyle = 'rgba(15, 23, 34, 0.72)';
       ctx.beginPath();
       for (let i = 0; i <= segments; i++) {
         const p = cablePoint(w, h, i / segments, currentSim);
@@ -630,7 +927,6 @@
     }
 
     function drawHazards(w, h, currentSim, time) {
-      // Crosswind Gust Zones
       (currentSim.level.gusts || []).forEach((gust) => {
         const point = cablePoint(w, h, gust.at, currentSim);
         const dir = Math.sign(gust.strength) || 1;
@@ -639,20 +935,20 @@
         const pulse = noMotion ? 0.5 : 0.5 + 0.5 * Math.sin(time * 4.5);
 
         const grad = ctx.createRadialGradient(point.x, point.y - 10, 4, point.x, point.y - 10, 36);
-        grad.addColorStop(0, `rgba(255, 191, 120, ${isNear ? 0.24 : 0.11})`);
-        grad.addColorStop(1, 'rgba(255, 191, 120, 0)');
+        grad.addColorStop(0, `rgba(251, 191, 36, ${isNear ? 0.24 : 0.11})`);
+        grad.addColorStop(1, 'rgba(251, 191, 36, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.arc(point.x, point.y - 10, 36, 0, Math.PI * 2);
         ctx.fill();
 
         const markerY = point.y - 26;
-        ctx.fillStyle = isNear ? 'rgba(255, 209, 148, 0.95)' : 'rgba(255, 191, 120, 0.75)';
+        ctx.fillStyle = isNear ? 'rgba(253, 224, 138, 0.95)' : 'rgba(251, 191, 36, 0.78)';
         ctx.beginPath();
         ctx.arc(point.x, markerY, isNear ? 3 + pulse * 1.4 : 2.4, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = `rgba(255, 205, 145, ${isNear ? 0.78 : 0.42})`;
+        ctx.strokeStyle = `rgba(251, 191, 36, ${isNear ? 0.78 : 0.42})`;
         ctx.lineWidth = 1.4;
         for (let k = -1; k <= 1; k += 2) {
           const yOff = markerY + k * 7;
@@ -665,7 +961,6 @@
         }
       });
 
-      // External Jolt Markers (diamond warning markers along cable)
       (currentSim.level.jolts || []).forEach((jolt, idx) => {
         const triggered = currentSim.triggeredJolts.has(idx);
         const point = cablePoint(w, h, jolt.at, currentSim);
@@ -677,10 +972,10 @@
         ctx.translate(point.x, y);
         ctx.rotate(Math.PI / 4);
         ctx.fillStyle = triggered
-          ? 'rgba(255, 139, 121, 0.22)'
+          ? 'rgba(248, 113, 113, 0.22)'
           : isUpcoming
-            ? 'rgba(255, 122, 102, 0.95)'
-            : 'rgba(255, 139, 121, 0.65)';
+            ? 'rgba(248, 113, 113, 0.95)'
+            : 'rgba(248, 113, 113, 0.65)';
         const size = isUpcoming ? 5.5 : 4.2;
         ctx.fillRect(-size / 2, -size / 2, size, size);
         ctx.restore();
@@ -702,14 +997,14 @@
         const streakLen = Math.min(36, 4 + currentSim.windSpeed * 0.42);
 
         if (idx % 3 === 0 && currentSim.windSpeed > 8) {
-          ctx.strokeStyle = `rgba(222, 242, 234, ${0.09 + currentSim.windSpeed / 300})`;
+          ctx.strokeStyle = `rgba(219, 234, 254, ${0.09 + currentSim.windSpeed / 300})`;
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.moveTo(px, py);
           ctx.lineTo(px + streakLen * dir, py - 1.5);
           ctx.stroke();
         } else {
-          ctx.fillStyle = 'rgba(244, 248, 238, 0.18)';
+          ctx.fillStyle = 'rgba(226, 240, 254, 0.18)';
           ctx.beginPath();
           ctx.arc(px, py, m.size, 0, Math.PI * 2);
           ctx.fill();
@@ -738,6 +1033,7 @@
     }
 
     function drawTramway(w, h, currentSim, time) {
+      const settings = getSettings();
       const cable = cablePoint(w, h, currentSim.progress, currentSim);
       const slopeAngle = cableSlopeAngle(w, h, currentSim.progress, currentSim);
       const stability = getStability(currentSim);
@@ -755,48 +1051,47 @@
 
       ctx.save();
 
-      // 1. Downward Gravity Direction reference plumb-line (g ↓)
-      ctx.save();
-      ctx.strokeStyle = 'rgba(157, 200, 223, 0.42)';
-      ctx.lineWidth = 1.2;
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath();
-      ctx.moveTo(pivotX, pivotY + 6);
-      ctx.lineTo(pivotX, pivotY + armLength + deckH * 0.92);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      const arrowY = pivotY + armLength + deckH * 0.92;
-      ctx.fillStyle = 'rgba(157, 200, 223, 0.72)';
-      ctx.beginPath();
-      ctx.moveTo(pivotX, arrowY + 4);
-      ctx.lineTo(pivotX - 3.5, arrowY - 2);
-      ctx.lineTo(pivotX + 3.5, arrowY - 2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+      if (settings.gravityGuide) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(147, 197, 253, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(pivotX, pivotY + 6);
+        ctx.lineTo(pivotX, pivotY + armLength + deckH * 0.92);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const arrowY = pivotY + armLength + deckH * 0.92;
+        ctx.fillStyle = 'rgba(147, 197, 253, 0.78)';
+        ctx.beginPath();
+        ctx.moveTo(pivotX, arrowY + 4);
+        ctx.lineTo(pivotX - 3.5, arrowY - 2);
+        ctx.lineTo(pivotX + 3.5, arrowY - 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
 
-      // 2. External jolt shockwave ring at the cable-sheave
       if (currentSim.activeJolt && !noMotion) {
         const t = Math.max(0, 1 - currentSim.activeJolt.timer / 1.35);
         const shockRadius = 10 + t * 28;
-        ctx.strokeStyle = `rgba(255, 139, 121, ${(1 - t) * 0.85})`;
+        ctx.strokeStyle = `rgba(248, 113, 113, ${(1 - t) * 0.85})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(pivotX, pivotY, shockRadius, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // 3. Cable-Sheave Carriage & Mounted Gyroscope Assembly
+      // Cable-sheave carriage & mounted gyroscope
       ctx.save();
       ctx.translate(pivotX, pivotY);
       ctx.rotate(slopeAngle);
-      ctx.fillStyle = '#dce5d8';
+      ctx.fillStyle = '#dbeafe';
       ctx.fillRect(-13, -5, 26, 4.5);
 
-      // Twin grooved cable sheaves (pulleys)
       [-8, 8].forEach((wx) => {
-        ctx.fillStyle = '#182d33';
-        ctx.strokeStyle = '#9ec6bf';
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#93c5fd';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.arc(wx, -1, 3.6, 0, Math.PI * 2);
@@ -804,10 +1099,9 @@
         ctx.stroke();
       });
 
-      // Cable-sheave gyroscope gimbal & spinning rotor at center hub
       const gyroRadius = 7.5;
-      ctx.fillStyle = currentSim.gyroActive ? 'rgba(131, 225, 192, 0.25)' : 'rgba(16, 35, 42, 0.92)';
-      ctx.strokeStyle = currentSim.gyroActive ? '#a4f8d8' : '#83e1c0';
+      ctx.fillStyle = currentSim.gyroActive ? 'rgba(125, 211, 252, 0.25)' : 'rgba(15, 23, 42, 0.92)';
+      ctx.strokeStyle = currentSim.gyroActive ? '#bae6fd' : '#58b4e8';
       ctx.lineWidth = currentSim.gyroActive ? 2 : 1.4;
       ctx.beginPath();
       ctx.arc(0, 3, gyroRadius, 0, Math.PI * 2);
@@ -817,7 +1111,7 @@
       ctx.save();
       ctx.translate(0, 3);
       ctx.rotate(currentSim.gyroSpin);
-      ctx.strokeStyle = currentSim.gyroActive ? '#e9fff5' : '#83e1c0';
+      ctx.strokeStyle = currentSim.gyroActive ? '#f0f9ff' : '#7dd3fc';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(-gyroRadius + 2, 0);
@@ -828,64 +1122,55 @@
       ctx.restore();
       ctx.restore();
 
-      // 4. Suspension Hanger Strut connecting sheave gyroscope to tramway platform
-      ctx.strokeStyle = '#3c585c';
+      // Suspension hanger strut
+      ctx.strokeStyle = '#475569';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
       ctx.moveTo(pivotX, pivotY + 6);
       ctx.lineTo(platformX, platformY - deckH * 0.48);
       ctx.stroke();
 
-      // 5. Side-View Tilting Tramway Platform
+      // Side-view tilting tramway platform
       ctx.translate(platformX, platformY);
       ctx.rotate(tilt);
 
-      // Gyroscope stabilization aura around platform when boosted
       if (currentSim.gyroActive) {
         const pulse = noMotion ? 1 : 0.85 + Math.sin(time * 18) * 0.15;
-        ctx.strokeStyle = `rgba(131, 225, 192, ${0.42 * pulse})`;
+        ctx.strokeStyle = `rgba(125, 211, 252, ${0.46 * pulse})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.ellipse(0, 0, deckW * 0.74, deckH * 0.86, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // Platform canopy roof
       drawRoundedRect(ctx, -deckW * 0.44, -deckH * 0.52, deckW * 0.88, deckH * 0.16, 3);
-      ctx.fillStyle = '#d3e5db';
+      ctx.fillStyle = '#cbd5e1';
       ctx.fill();
 
-      // Side-view cabin / platform body
       drawRoundedRect(ctx, -deckW / 2, -deckH * 0.36, deckW, deckH * 0.7, 5);
-      ctx.fillStyle = '#b4ddcc';
+      ctx.fillStyle = '#1e3247';
       ctx.fill();
-      ctx.strokeStyle = '#eaf5e4';
-      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = '#93d5ff';
+      ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      // Panoramic observation windows
       drawRoundedRect(ctx, -deckW * 0.37, -deckH * 0.25, deckW * 0.74, deckH * 0.38, 3);
-      ctx.fillStyle = '#2d5254';
+      ctx.fillStyle = '#38bdf8';
       ctx.fill();
 
-      // Warm cabin interior & passenger handrail detail
-      ctx.fillStyle = 'rgba(255, 226, 173, 0.26)';
-      ctx.fillRect(-deckW * 0.3, -deckH * 0.18, deckW * 0.6, deckH * 0.22);
-      ctx.fillStyle = 'rgba(224, 242, 223, 0.65)';
-      ctx.fillRect(-deckW * 0.31, -deckH * 0.2, deckW * 0.2, deckH * 0.06);
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.42)';
+      ctx.fillRect(-deckW * 0.3, -deckH * 0.2, deckW * 0.25, deckH * 0.08);
 
-      // Heavy platform base deck & trim
       drawRoundedRect(ctx, -deckW * 0.54, deckH * 0.28, deckW * 1.08, deckH * 0.2, 3);
-      ctx.fillStyle = '#244147';
+      ctx.fillStyle = '#0f172a';
       ctx.fill();
-      ctx.fillStyle = '#e8b779';
+      ctx.fillStyle = '#fbbf24';
       ctx.fillRect(-deckW * 0.35, deckH * 0.33, deckW * 0.7, 2.2);
 
-      // Roof warning beacon when platform stability is critical (< 45%)
       if (currentSim.state === GAME_STATES.PLAYING && stability < 45) {
         const blink = noMotion || Math.sin(time * 14) > 0;
         if (blink) {
-          ctx.fillStyle = '#ff7d6b';
+          ctx.fillStyle = '#f87171';
           ctx.beginPath();
           ctx.arc(0, -deckH * 0.58, 3, 0, Math.PI * 2);
           ctx.fill();
@@ -901,7 +1186,7 @@
       },
       spawnCelebration() {
         if (noMotion) return;
-        const colors = ['#83e1c0', '#ffbf78', '#eaf3f5', '#9dc8df'];
+        const colors = ['#7dd3fc', '#fbbf24', '#e8f1f8', '#38bdf8'];
         for (let i = 0; i < 28; i++) {
           const angle = (i / 28) * Math.PI * 2;
           const speed = 0.08 + Math.random() * 0.2;
@@ -921,11 +1206,17 @@
         const h = targetCanvas.clientHeight;
         if (!w || !h) return;
 
+        const settings = getSettings();
         const palette = currentSim.level.palette;
         const stability = getStability(currentSim);
 
         ctx.save();
-        if (!noMotion && currentSim.state === GAME_STATES.PLAYING && (stability < 32 || currentSim.activeJolt)) {
+        if (
+          settings.shake &&
+          !noMotion &&
+          currentSim.state === GAME_STATES.PLAYING &&
+          (stability < 32 || currentSim.activeJolt)
+        ) {
           const intensity = currentSim.activeJolt ? 2.4 : 1.7;
           ctx.translate((Math.random() - 0.5) * intensity, (Math.random() - 0.5) * intensity);
         }
@@ -969,7 +1260,7 @@
         drawTramway(w, h, currentSim, time);
 
         if (currentSim.state === GAME_STATES.LOST || (currentSim.state === GAME_STATES.PLAYING && stability < 28)) {
-          ctx.fillStyle = `rgba(255, 108, 91, ${currentSim.state === GAME_STATES.LOST ? 0.15 : 0.05})`;
+          ctx.fillStyle = `rgba(248, 113, 113, ${currentSim.state === GAME_STATES.LOST ? 0.15 : 0.05})`;
           ctx.fillRect(0, 0, w, h);
         }
         ctx.restore();
@@ -977,9 +1268,10 @@
     };
   }
 
+  ui.setScreen(true);
   ui.setLevel(sim.level);
   ui.update(sim, controls.getInput());
-  window.addEventListener('resize', resizeCanvas);
-  resizeCanvas();
+  window.addEventListener('resize', resizeAllCanvases);
+  resizeAllCanvases();
   requestAnimationFrame(frame);
 })(window);

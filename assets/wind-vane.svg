@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
-  <circle cx="12" cy="12" r="9.5" stroke="#83e1c0" stroke-opacity=".35" stroke-width="1.4"/>
-  <path d="M12 4.5v15M4.5 12h15" stroke="#83e1c0" stroke-opacity=".22" stroke-width="1"/>
-  <path d="M12 5.5l2.8 5.2-2.8 7.8-2.8-7.8L12 5.5z" fill="#83e1c0" fill-opacity=".85"/>
-  <circle cx="12" cy="12" r="1.8" fill="#0b1722" stroke="#eaf3f5" stroke-width="1.2"/>
+  <circle cx="12" cy="12" r="9.5" stroke="#58b4e8" stroke-opacity=".4" stroke-width="1.4"/>
+  <path d="M12 4.5v15M4.5 12h15" stroke="#58b4e8" stroke-opacity=".22" stroke-width="1"/>
+  <path d="M12 5.5l2.8 5.2-2.8 7.8-2.8-7.8L12 5.5z" fill="#7dd3fc" fill-opacity=".9"/>
+  <circle cx="12" cy="12" r="1.8" fill="#0b131d" stroke="#eaf3f8" stroke-width="1.2"/>
 </svg>

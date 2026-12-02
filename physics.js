@@ -8,6 +8,7 @@
   const GyroCable = (global.GyroCable = global.GyroCable || {});
 
   const GAME_STATES = Object.freeze({
+    HOME: 'home',
     READY: 'ready',
     PLAYING: 'playing',
     PAUSED: 'paused',
@@ -16,11 +17,12 @@
   });
 
   const VALID_TRANSITIONS = Object.freeze({
-    [GAME_STATES.READY]: new Set([GAME_STATES.PLAYING, GAME_STATES.READY]),
-    [GAME_STATES.PLAYING]: new Set([GAME_STATES.PAUSED, GAME_STATES.WON, GAME_STATES.LOST, GAME_STATES.READY, GAME_STATES.PLAYING]),
-    [GAME_STATES.PAUSED]: new Set([GAME_STATES.PLAYING, GAME_STATES.READY]),
-    [GAME_STATES.WON]: new Set([GAME_STATES.PLAYING, GAME_STATES.READY]),
-    [GAME_STATES.LOST]: new Set([GAME_STATES.PLAYING, GAME_STATES.READY])
+    [GAME_STATES.HOME]: new Set([GAME_STATES.PLAYING, GAME_STATES.READY, GAME_STATES.HOME]),
+    [GAME_STATES.READY]: new Set([GAME_STATES.PLAYING, GAME_STATES.READY, GAME_STATES.HOME]),
+    [GAME_STATES.PLAYING]: new Set([GAME_STATES.PAUSED, GAME_STATES.WON, GAME_STATES.LOST, GAME_STATES.READY, GAME_STATES.PLAYING, GAME_STATES.HOME]),
+    [GAME_STATES.PAUSED]: new Set([GAME_STATES.PLAYING, GAME_STATES.READY, GAME_STATES.HOME]),
+    [GAME_STATES.WON]: new Set([GAME_STATES.PLAYING, GAME_STATES.READY, GAME_STATES.HOME]),
+    [GAME_STATES.LOST]: new Set([GAME_STATES.PLAYING, GAME_STATES.READY, GAME_STATES.HOME])
   });
 
   const PHYSICS_CONSTANTS = Object.freeze({
@@ -38,9 +40,9 @@
    * Creates a fresh simulation state object for the selected mountain route.
    * @param {object} level
    */
-  function createSimulation(level) {
+  function createSimulation(level, initialState = GAME_STATES.HOME) {
     return {
-      state: GAME_STATES.READY,
+      state: initialState,
       level,
       progress: 0,
       cableSpeed: 1 / level.duration,

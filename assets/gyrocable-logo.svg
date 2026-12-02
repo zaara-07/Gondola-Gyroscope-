@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="16" y1="10" x2="104" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1b2a3c"/>
+      <stop offset="1" stop-color="#0b131d"/>
+    </linearGradient>
+    <linearGradient id="blueGrad" x1="20" y1="20" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#93d5ff"/>
+      <stop offset="1" stop-color="#3b82c4"/>
+    </linearGradient>
+    <linearGradient id="peakGrad" x1="60" y1="36" x2="60" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#476684"/>
+      <stop offset="1" stop-color="#182737"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Precision Gyroscope Frame -->
+  <circle cx="60" cy="60" r="54" fill="url(#bgGrad)" stroke="url(#blueGrad)" stroke-width="2.5"/>
+  <circle cx="60" cy="60" r="47" stroke="#58b4e8" stroke-opacity=".24" stroke-width="1" stroke-dasharray="4 3"/>
+
+  <!-- Mountain Silhouette inside Emblem -->
+  <clipPath id="innerClip">
+    <circle cx="60" cy="60" r="45"/>
+  </clipPath>
+  <g clip-path="url(#innerClip)">
+    <path d="M12 96 L38 52 L54 74 L74 42 L108 96 Z" fill="url(#peakGrad)"/>
+    <!-- Snow Caps -->
+    <path d="M74 42 L64 58 L70 55 L75 60 L80 54 L85 59 Z" fill="#dbeafe" fill-opacity=".82"/>
+    <path d="M38 52 L31 64 L36 62 L40 66 L44 61 Z" fill="#dbeafe" fill-opacity=".62"/>
+  </g>
+
+  <!-- Diagonal Mountain Cable -->
+  <line x1="15" y1="45" x2="105" y2="27" stroke="#bae6fd" stroke-width="2.2" stroke-linecap="round"/>
+
+  <!-- Cable-Sheave Gyroscope Gimbal -->
+  <circle cx="60" cy="36" r="10" fill="#0f1926" stroke="#7dd3fc" stroke-width="2"/>
+  <circle cx="60" cy="36" r="4" fill="#38bdf8"/>
+  <path d="M51 36h18M60 27v18" stroke="#bae6fd" stroke-opacity=".65" stroke-width="1.2"/>
+
+  <!-- Suspension Hanger & Tramway Cabin -->
+  <line x1="60" y1="46" x2="60" y2="62" stroke="#94a3b8" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="44" y="61" width="32" height="22" rx="4.5" fill="#1e2f42" stroke="#93d5ff" stroke-width="1.8"/>
+  <rect x="49" y="65" width="22" height="9" rx="2" fill="#7dd3fc" fill-opacity=".85"/>
+  <rect x="50" y="77" width="20" height="2.2" rx="1" fill="#38bdf8"/>
+
+  <!-- Cardinal Gyro Ticks -->
+  <path d="M60 6v6M60 108v6M6 60h6M108 60h6" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round"/>
+</svg>
