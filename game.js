@@ -241,7 +241,7 @@
     }
 
     const renderDt = sim.state === GAME_STATES.PAUSED ? 0 : dt;
-    renderer.draw(sim, timeSec, renderDt);
+    renderer.draw(sim, timeSec, renderDt, controls.getPointerState());
     ui.update(sim, input);
 
     if (sim.state === GAME_STATES.WON || sim.state === GAME_STATES.LOST) {
@@ -288,6 +288,7 @@
     sheaveSpin = 0,
     gyroSpin = 0,
     gimbalTilt = 0,
+    steerInput = 0,
     gyroActive = false,
     stability = 100,
     suspensionLoad = 1,
@@ -423,6 +424,38 @@
     ctx.lineTo(0, gyroR * 0.72);
     ctx.stroke();
     ctx.restore();
+
+    // Gyroscope Direction & Power Torque Arc around Sheave Hub
+    if (Math.abs(steerInput) > 0.04) {
+      const power = Math.min(1, Math.abs(steerInput));
+      const dir = Math.sign(steerInput);
+      const arcRadius = (gyroR + 5.5) * 1;
+      const startAngle = -Math.PI * 0.5;
+      const sweep = dir * power * Math.PI * 0.85;
+      const endAngle = startAngle + sweep;
+
+      ctx.save();
+      ctx.translate(0, 4.5 * scale);
+      ctx.strokeStyle = gyroActive ? '#ffffff' : '#7dd3fc';
+      ctx.lineWidth = Math.max(1.4, 2.2 * scale);
+      ctx.beginPath();
+      ctx.arc(0, 0, arcRadius, startAngle, endAngle, dir < 0);
+      ctx.stroke();
+
+      // Directional arrowhead at arc tip
+      const tipX = Math.cos(endAngle) * arcRadius;
+      const tipY = Math.sin(endAngle) * arcRadius;
+      const tangent = endAngle + dir * (Math.PI * 0.5);
+      ctx.fillStyle = gyroActive ? '#ffffff' : '#7dd3fc';
+      ctx.beginPath();
+      ctx.moveTo(tipX + Math.cos(tangent) * 3.5 * scale, tipY + Math.sin(tangent) * 3.5 * scale);
+      ctx.lineTo(tipX + Math.cos(tangent + 2.4) * 3.5 * scale, tipY + Math.sin(tangent + 2.4) * 3.5 * scale);
+      ctx.lineTo(tipX + Math.cos(tangent - 2.4) * 3.5 * scale, tipY + Math.sin(tangent - 2.4) * 3.5 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
     ctx.restore();
 
     // 3. Platform Body (rotated realistically by tilt angle)
@@ -1522,6 +1555,7 @@
         sheaveSpin: platform ? platform.sheaveSpin : currentSim.progress * 60,
         gyroSpin: currentSim.gyroSpin,
         gimbalTilt: platform ? platform.gimbalTilt : 0,
+        steerInput: currentSim.smoothedSteer || 0,
         gyroActive: currentSim.gyroActive,
         stability,
         suspensionLoad: platform ? platform.suspensionLoad : 1,
@@ -1531,6 +1565,42 @@
         time,
         noMotion
       });
+    }
+
+    function drawPointerControlReticle(pointer) {
+      if (!pointer) return;
+      const powerPct = Math.round(Math.abs(pointer.steer) * 100);
+      const dirLabel = pointer.steer < 0 ? '↺ CCW' : pointer.steer > 0 ? '↻ CW' : 'GYRO';
+      const color = pointer.boost ? '#e0f2fe' : '#7dd3fc';
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.45)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(pointer.anchorX, pointer.anchorY, 20, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pointer.anchorX, pointer.anchorY);
+      ctx.lineTo(pointer.currentX, pointer.anchorY);
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(pointer.currentX, pointer.anchorY, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = '600 10px "DM Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#e8f1f8';
+      ctx.fillText(
+        `${dirLabel} ${powerPct}%${pointer.boost ? ' • BOOST' : ''}`,
+        pointer.anchorX,
+        pointer.anchorY - 27
+      );
+      ctx.restore();
     }
 
     return {
@@ -1554,7 +1624,7 @@
           });
         }
       },
-      draw(currentSim, time, dt) {
+      draw(currentSim, time, dt, pointerState = null) {
         const w = targetCanvas.clientWidth;
         const h = targetCanvas.clientHeight;
         if (!w || !h) return;
@@ -1629,6 +1699,9 @@
         drawHazards(w, h, currentSim, time);
         drawWindAndParticles(w, h, currentSim, dt);
         drawTramway(w, h, currentSim, time);
+        if (currentSim.state === GAME_STATES.PLAYING) {
+          drawPointerControlReticle(pointerState);
+        }
 
         if (currentSim.state === GAME_STATES.LOST || (currentSim.state === GAME_STATES.PLAYING && stability < 28)) {
           ctx.fillStyle = `rgba(248, 113, 113, ${currentSim.state === GAME_STATES.LOST ? 0.15 : 0.05})`;

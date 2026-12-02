@@ -208,6 +208,20 @@
               <div class="gyro-track"><i id="gyro-fill"></i></div>
               <strong id="gyro-percent">100%</strong>
             </div>
+            <div class="gyro-vector-row">
+              <div class="gyro-dial" id="gyro-dial" role="slider" aria-label="Interactive gyroscope control dial" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" title="Drag left/right to rotate gyroscope">
+                <span class="gyro-dial-needle" id="gyro-dial-needle"></span>
+                <span class="gyro-dial-hub"></span>
+              </div>
+              <div class="gyro-power-wrap">
+                <div class="section-label"><span>DIRECTION &amp; POWER</span><span id="gyro-vector-label">NEUTRAL • 0%</span></div>
+                <div class="gyro-power-track" id="gyro-power-track">
+                  <div class="gyro-power-half is-left"><i id="gyro-power-left"></i></div>
+                  <span class="gyro-power-center"></span>
+                  <div class="gyro-power-half is-right"><i id="gyro-power-right"></i></div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="wind-block">
@@ -227,16 +241,16 @@
           <div class="control-instructions">
             <span class="section-label">GYRO CONTROLS</span>
             <div class="key-guide">
-              <div class="key-side" id="key-left"><kbd>←</kbd><span>LEFT</span></div>
+              <div class="key-side" id="key-left"><kbd>←</kbd><kbd>A</kbd><span>CCW</span></div>
               <div class="key-side" id="key-gyro"><kbd>SPC</kbd><span>BOOST</span></div>
-              <div class="key-side" id="key-right"><kbd>→</kbd><span>RIGHT</span></div>
+              <div class="key-side" id="key-right"><kbd>→</kbd><kbd>D</kbd><span>CW</span></div>
             </div>
             <div class="touch-controls" aria-label="Touch controls">
-              <button type="button" class="steer-button" data-steer="-1" aria-label="Steer gyroscope left">←</button>
-              <button type="button" class="gyro-touch-button" data-gyro="1" aria-label="Boost cable-sheave gyroscope">GYRO</button>
-              <button type="button" class="steer-button" data-steer="1" aria-label="Steer gyroscope right">→</button>
+              <button type="button" class="steer-button" data-steer="-1" aria-label="Rotate gyroscope left counterclockwise">↺</button>
+              <button type="button" class="gyro-touch-button" data-gyro="1" aria-label="Activate stabilization boost">BOOST</button>
+              <button type="button" class="steer-button" data-steer="1" aria-label="Rotate gyroscope right clockwise">↻</button>
             </div>
-            <p>Counter crosswinds &amp; external jolts. Hold <kbd>Space</kbd> for high-RPM gyro damping.</p>
+            <p>Drag with mouse, tap on mobile, or use <kbd>←</kbd><kbd>→</kbd>/<kbd>A</kbd><kbd>D</kbd> &amp; <kbd>Space</kbd>.</p>
           </div>
 
           <div class="panel-bottom">
@@ -278,7 +292,7 @@
             <div class="howto-grid">
               <div class="howto-card">
                 <h3>1. Cable-Sheave Gyroscope</h3>
-                <p>Use <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> to apply gyroscopic counter-torque and keep the tramway platform aligned with downward gravity (<span class="accent-blue">↓ 9.81 m/s²</span>).</p>
+                <p>Use <kbd>←</kbd><kbd>→</kbd>, <kbd>A</kbd><kbd>D</kbd>, or <strong>Mouse Drag</strong> on the canvas/dial to rotate the gyroscope counterclockwise or clockwise and stay aligned with gravity (<span class="accent-blue">↓ 9.81 m/s²</span>).</p>
               </div>
               <div class="howto-card">
                 <h3>2. High-RPM Gyro Boost</h3>

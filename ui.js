@@ -404,6 +404,42 @@
         byId('gyro-state').textContent = `${rpmFormatted} RPM`;
         byId('gyro-state').style.color = sim.gyroActive ? '#bae6fd' : gyroPct < 15 ? 'var(--amber)' : 'var(--blue-bright)';
 
+        // Gyroscope Direction & Power visual gauge + interactive dial
+        const steerVal = sim.state === GAME_STATES.PLAYING ? sim.smoothedSteer : input.steer;
+        const steerPowerPct = Math.round(Math.abs(steerVal) * 100);
+        const leftFill = byId('gyro-power-left');
+        const rightFill = byId('gyro-power-right');
+        const vectorLabel = byId('gyro-vector-label');
+        const gyroDial = byId('gyro-dial');
+        const dialNeedle = byId('gyro-dial-needle');
+
+        if (leftFill && rightFill) {
+          leftFill.style.width = steerVal < 0 ? `${steerPowerPct}%` : '0%';
+          rightFill.style.width = steerVal > 0 ? `${steerPowerPct}%` : '0%';
+          const barColor = sim.gyroActive ? '#e0f2fe' : 'var(--blue-bright)';
+          leftFill.style.background = barColor;
+          rightFill.style.background = barColor;
+        }
+        if (vectorLabel) {
+          const boostTag = sim.gyroActive ? ' • BOOST' : '';
+          if (Math.abs(steerVal) < 0.04) {
+            vectorLabel.textContent = sim.gyroActive ? 'CENTERING • BOOST' : 'NEUTRAL • 0%';
+            vectorLabel.style.color = sim.gyroActive ? '#bae6fd' : 'var(--muted)';
+          } else if (steerVal < 0) {
+            vectorLabel.textContent = `↺ CCW • ${steerPowerPct}%${boostTag}`;
+            vectorLabel.style.color = '#7dd3fc';
+          } else {
+            vectorLabel.textContent = `↻ CW • ${steerPowerPct}%${boostTag}`;
+            vectorLabel.style.color = '#7dd3fc';
+          }
+        }
+        if (gyroDial && dialNeedle) {
+          gyroDial.classList.toggle('is-boost', Boolean(sim.gyroActive));
+          gyroDial.setAttribute('aria-valuenow', String(Math.round(steerVal * 100)));
+          dialNeedle.style.transform = `rotate(${steerVal * 72}deg)`;
+          dialNeedle.style.background = sim.gyroActive ? '#ffffff' : 'var(--blue-bright)';
+        }
+
         const windSpeed = getWindSpeed(sim);
         byId('wind-fill').style.width = `${(windSpeed / maxWind) * 100}%`;
         byId('wind-value').textContent = String(windSpeed);

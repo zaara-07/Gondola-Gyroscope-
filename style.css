@@ -404,7 +404,8 @@ button { color: inherit; }
   background: #0f1b29;
   isolation: isolate;
 }
-#game-canvas { display: block; width: 100%; height: 100%; }
+#game-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#game-canvas:active { cursor: grabbing; }
 
 .stage-topline {
   position: absolute;
@@ -694,6 +695,77 @@ kbd {
 .gyro-track i { display: block; width: 100%; height: 100%; background: var(--blue-bright); transition: width .08s linear; }
 .gyro-bar-row strong { min-width: 34px; text-align: right; font: 11px var(--mono); color: #dbeafe; }
 
+.gyro-vector-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(148, 190, 232, .12);
+}
+.gyro-dial {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border: 1.5px solid rgba(125, 211, 252, .38);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(56, 189, 248, .12), rgba(9, 15, 24, .9));
+  cursor: ew-resize;
+  touch-action: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+.gyro-dial.is-boost {
+  border-color: #e0f2fe;
+  box-shadow: 0 0 12px rgba(125, 211, 252, .45);
+}
+.gyro-dial-needle {
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  width: 2px;
+  height: 13px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--blue-bright);
+  transform-origin: 50% 13px;
+  transition: transform .05s linear, background .12s;
+}
+.gyro-dial-hub {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: #e0f2fe;
+}
+.gyro-power-wrap { flex: 1; min-width: 0; }
+#gyro-vector-label { color: var(--ink); font-size: 8px; }
+.gyro-power-track {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 2px 1fr;
+  align-items: center;
+  height: 6px;
+  margin-top: 7px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(148, 190, 232, .12);
+}
+.gyro-power-half { height: 100%; display: flex; }
+.gyro-power-half.is-left { justify-content: flex-end; }
+.gyro-power-half.is-right { justify-content: flex-start; }
+.gyro-power-half i {
+  display: block;
+  width: 0%;
+  height: 100%;
+  background: var(--blue-bright);
+  transition: width .05s linear, background .12s;
+}
+.gyro-power-center { height: 100%; background: rgba(226, 240, 254, .45); }
+
 .wind-block { padding: 13px 0 12px; border-bottom: 1px solid var(--line); }
 .wind-reading { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
 .wind-vane { transition: transform .2s ease-out; }
@@ -786,7 +858,12 @@ kbd {
   }
   .steer-button { width: 48px; }
   .gyro-touch-button { flex: 1; font: 600 10px var(--mono); letter-spacing: .1em; }
-  .steer-button:active, .gyro-touch-button:active { background: rgba(88, 180, 232, .25); }
+  .steer-button:active, .gyro-touch-button:active,
+  .steer-button.is-pressed, .gyro-touch-button.is-pressed {
+    background: rgba(88, 180, 232, .28);
+    border-color: var(--blue-bright);
+    color: #f0f9ff;
+  }
 }
 
 @media (max-width: 920px) {
@@ -800,6 +877,22 @@ kbd {
   .stability-block, .angle-readout { border-bottom: 0; }
   .gyro-block, .wind-block { padding-top: 10px; }
   .howto-grid { grid-template-columns: 1fr; }
+  .touch-controls { display: flex; gap: 8px; margin-top: 10px; }
+  .steer-button, .gyro-touch-button {
+    height: 38px;
+    border: 1px solid rgba(125, 211, 252, .32);
+    border-radius: 5px;
+    background: rgba(88, 180, 232, .10);
+    color: var(--blue-bright);
+    touch-action: none;
+  }
+  .steer-button { width: 46px; font-size: 18px; }
+  .gyro-touch-button { flex: 1; font: 600 9px var(--mono); letter-spacing: .1em; }
+  .steer-button.is-pressed, .gyro-touch-button.is-pressed {
+    background: rgba(88, 180, 232, .28);
+    border-color: var(--blue-bright);
+    color: #f0f9ff;
+  }
 }
 
 @media (max-width: 560px) {
