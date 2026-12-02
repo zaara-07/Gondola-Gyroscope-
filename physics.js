@@ -872,16 +872,18 @@
       );
       sim.unstablePlatformId = sim.unstableTimer > 0.2 ? worstTimerUnit.id : '';
 
-      // Synchronization telemetry across all three platforms
-      const a0 = sim.platforms[0].angle;
-      const a1 = sim.platforms[1].angle;
-      const a2 = sim.platforms[2].angle;
-      const spreadDeg = ((Math.max(a0, a1, a2) - Math.min(a0, a1, a2)) * 180) / Math.PI;
+      // Synchronization & stability telemetry across active (unclamped) platforms
+      const activeSlots = sim.platforms.filter((p) => !p.clamped);
+      const evalSlots = activeSlots.length ? activeSlots : sim.platforms;
+      const angles = evalSlots.map((p) => p.angle);
+      const spreadDeg = angles.length > 1
+        ? ((Math.max(...angles) - Math.min(...angles)) * 180) / Math.PI
+        : 0;
       const tolDeg = sim.level.syncToleranceDeg || 32;
       sim.syncSpreadDeg = spreadDeg;
       sim.syncPct = clamp(Math.round((1 - spreadDeg / tolDeg) * 100), 0, 100);
       sim.tripleAvgStability = Math.round(
-        (sim.platforms[0].stabilityPct + sim.platforms[1].stabilityPct + sim.platforms[2].stabilityPct) / 3
+        evalSlots.reduce((sum, p) => sum + p.stabilityPct, 0) / evalSlots.length
       );
 
       sim.stabilitySum += sim.tripleAvgStability;

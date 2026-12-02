@@ -74,11 +74,17 @@
         handlers.onMuteToggle && handlers.onMuteToggle();
         return;
       }
+      if (key === 'f') {
+        handlers.onFullscreenToggle && handlers.onFullscreenToggle();
+        return;
+      }
       if (event.key === 'Enter' && handlers.onOverlayAction && handlers.onOverlayAction()) {
         return;
       }
       if (key === '1' || key === '2' || key === '3') {
-        setSelectedPlatform(Number(key) - 1);
+        if (!handlers.isGameplayActive || handlers.isGameplayActive()) {
+          setSelectedPlatform(Number(key) - 1);
+        }
         return;
       }
 
@@ -122,7 +128,9 @@
       const idx = Number(button.dataset.selectPlatform);
       const onSelect = (event) => {
         event.preventDefault();
-        setSelectedPlatform(idx);
+        if (!handlers.isGameplayActive || handlers.isGameplayActive()) {
+          setSelectedPlatform(idx);
+        }
       };
       button.addEventListener('pointerdown', onSelect);
       cleanupFns.push(() => {
@@ -296,6 +304,7 @@
       getSteer,
       isGyroPressed,
       setSelectedPlatform,
+      clearInputs: clearAllInputs,
       getSelectedPlatform() {
         return selectedPlatform;
       },

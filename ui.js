@@ -69,6 +69,7 @@
     const restartButton = byId('restart-button');
     const levelSelect = byId('level-select');
     const soundButton = byId('sound-toggle');
+    const fullscreenButton = byId('fullscreen-button');
     const homeSoundButton = byId('home-sound-button');
 
     const modalBackdrop = byId('modal-backdrop');
@@ -295,6 +296,40 @@
       }
     });
 
+    // Fullscreen toggle (Desktop, Laptop & Android Chrome support)
+    const fsSupported = Boolean(
+      document.fullscreenEnabled ||
+      document.webkitFullscreenEnabled ||
+      document.documentElement.requestFullscreen ||
+      document.documentElement.webkitRequestFullscreen
+    );
+    const syncFullscreenUi = () => {
+      if (!fullscreenButton) return;
+      const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      fullscreenButton.setAttribute('aria-pressed', String(isFs));
+      fullscreenButton.setAttribute('aria-label', isFs ? 'Exit fullscreen' : 'Enter fullscreen');
+      fullscreenButton.textContent = isFs ? '⤢' : '⛶';
+    };
+    const toggleFullscreen = () => {
+      if (!fsSupported) return;
+      const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      if (isFs) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) Promise.resolve(exit.call(document)).catch(() => {});
+      } else {
+        const root = document.documentElement;
+        const req = root.requestFullscreen || root.webkitRequestFullscreen;
+        if (req) Promise.resolve(req.call(root)).catch(() => {});
+      }
+    };
+    if (fullscreenButton) {
+      fullscreenButton.hidden = !fsSupported;
+      fullscreenButton.addEventListener('click', toggleFullscreen);
+      document.addEventListener('fullscreenchange', syncFullscreenUi);
+      document.addEventListener('webkitfullscreenchange', syncFullscreenUi);
+      syncFullscreenUi();
+    }
+
     // Sound & Settings listeners
     const toggleSound = () => {
       settings.sound = !settings.sound;
@@ -358,6 +393,8 @@
       closeModal,
 
       toggleSound,
+
+      toggleFullscreen,
 
       isModalOpen() {
         return Boolean(activeModal);
@@ -799,7 +836,18 @@
               if (chip && obj) {
                 chip.classList.toggle('is-done', Boolean(obj.done));
                 chip.classList.toggle('is-warn', !obj.done && sim.state === GAME_STATES.PLAYING);
-                chip.innerHTML = `<i>${obj.done ? '✓' : '•'}</i> ${obj.label}: ${obj.value}`;
+                const mark = obj.done ? '✓' : '•';
+                const nextText = `${mark} ${obj.label}: ${obj.value}`;
+                if (chip.dataset.cache !== nextText) {
+                  chip.dataset.cache = nextText;
+                  const iconEl = chip.firstElementChild;
+                  if (iconEl && iconEl.nextSibling) {
+                    iconEl.textContent = mark;
+                    iconEl.nextSibling.nodeValue = ` ${obj.label}: ${obj.value}`;
+                  } else {
+                    chip.textContent = nextText;
+                  }
+                }
               }
             }
           }

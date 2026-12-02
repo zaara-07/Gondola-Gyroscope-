@@ -38,6 +38,7 @@
   let endStateHandled = false;
   let overlayDelayTimer = null;
   let lastFrame = 0;
+  let pausedRendered = false;
 
   function clearOverlayTimer() {
     if (overlayDelayTimer) {
@@ -68,6 +69,7 @@
     onPause: togglePause,
     onRestart: restartRun,
     onMuteToggle: () => ui.toggleSound(),
+    onFullscreenToggle: () => ui.toggleFullscreen(),
     onSelectPlatform: (idx) => {
       if (sim.triplePlatform && sim.state === GAME_STATES.PLAYING) {
         sound.playPlatformSwitch(idx);
@@ -105,10 +107,12 @@
     const requested = getLevel(levelId);
     const target = ui.isLevelUnlocked(requested.id) ? requested : getLevel('beginner-balance');
     const seq = controls.getInput().actionSeq || 0;
+    controls.clearInputs();
     controls.setSelectedPlatform(0);
     sim = createSimulation(target, GAME_STATES.READY, seq);
     transitionState(sim, GAME_STATES.PLAYING);
     endStateHandled = false;
+    pausedRendered = false;
     renderer.resetParticles();
     ui.setPaused(false);
     ui.setLevel(sim.level);
@@ -169,11 +173,15 @@
   function togglePause() {
     if (sim.state === GAME_STATES.HOME || ui.isModalOpen()) return;
     if (sim.state === GAME_STATES.PLAYING) {
+      controls.clearInputs();
       transitionState(sim, GAME_STATES.PAUSED);
+      pausedRendered = false;
       ui.setPaused(true);
       sound.silenceAmbient();
     } else if (sim.state === GAME_STATES.PAUSED) {
       transitionState(sim, GAME_STATES.PLAYING);
+      pausedRendered = false;
+      lastFrame = 0;
       ui.setPaused(false);
     }
   }
@@ -181,6 +189,7 @@
   function handleEndState() {
     if (endStateHandled) return;
     endStateHandled = true;
+    controls.clearInputs();
     sound.silenceAmbient();
 
     const avgStability = getAverageStability(sim);
@@ -273,6 +282,7 @@
   }
 
   function resizeAllCanvases() {
+    pausedRendered = false;
     if (sim.state === GAME_STATES.HOME) {
       sizeCanvasToDisplay(homeCanvas, homeCtx);
       homeRenderer.draw(lastFrame / 1000 || 0, 0);
@@ -328,7 +338,18 @@
       sound.updateAmbient(sim, timeSec);
     }
 
-    const renderDt = sim.state === GAME_STATES.PAUSED ? 0 : dt;
+    if (sim.state === GAME_STATES.PAUSED) {
+      if (!pausedRendered) {
+        pausedRendered = true;
+        renderer.draw(sim, timeSec, 0, null);
+        ui.update(sim, input);
+      }
+      requestAnimationFrame(frame);
+      return;
+    }
+    pausedRendered = false;
+
+    const renderDt = dt;
     renderer.draw(sim, timeSec, renderDt, controls.getPointerState());
     ui.update(sim, input);
 
@@ -2330,6 +2351,15 @@
   ui.setLevel(sim.level);
   ui.update(sim, controls.getInput());
   window.addEventListener('resize', resizeAllCanvases);
+  document.addEventListener('fullscreenchange', resizeAllCanvases);
+  document.addEventListener('webkitfullscreenchange', resizeAllCanvases);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && sim.state === GAME_STATES.PLAYING) {
+      togglePause();
+    } else if (!document.hidden) {
+      lastFrame = 0;
+    }
+  });
   resizeAllCanvases();
   requestAnimationFrame(frame);
 })(window);

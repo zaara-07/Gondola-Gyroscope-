@@ -421,6 +421,21 @@ button { color: inherit; }
   border-radius: 12px;
   background: #0f1b29;
   isolation: isolate;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.control-panel button, .plat-card, .plat-pill, .gyro-dial, .topbar-actions button {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#fullscreen-button[hidden] { display: none; }
+:fullscreen .game-shell, :-webkit-full-screen .game-shell {
+  width: min(1440px, calc(100% - 28px));
+}
+:fullscreen .game-stage, :-webkit-full-screen .game-stage {
+  height: calc(100vh - 108px);
 }
 #game-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 #game-canvas:active { cursor: grabbing; }
@@ -1446,6 +1461,26 @@ kbd {
   }
 }
 
+@media (max-height: 780px) and (min-width: 921px) {
+  .topbar { height: 54px; }
+  .game-layout { padding: 10px 0 8px; gap: 14px; }
+  .game-stage { min-height: 490px; height: calc(100vh - 96px); }
+  .control-panel { min-height: 490px; padding: 13px 15px 11px; }
+  .stability-block, .angle-readout, .gyro-block, .wind-block { padding: 9px 0; }
+  .control-instructions { padding: 9px 0 6px; }
+  .page-footer { padding: 2px 0 10px; }
+}
+
+@media (max-height: 520px) and (pointer: coarse) {
+  .topbar { height: 46px; }
+  .game-layout { grid-template-columns: minmax(0, 1fr) 248px; gap: 10px; padding: 8px 0; }
+  .game-stage { min-height: 290px; height: calc(100vh - 64px); }
+  .control-panel { min-height: 0; padding: 10px 12px; display: flex; flex-direction: column; overflow-y: auto; max-height: calc(100vh - 64px); }
+  .panel-heading { padding-bottom: 8px; }
+  .stability-block, .angle-readout, .gyro-block, .wind-block { padding: 7px 0; }
+  .page-footer { display: none; }
+}
+
 @media (max-width: 560px) {
   .game-shell { width: calc(100% - 24px); }
   .topbar { height: 60px; }
@@ -1467,8 +1502,11 @@ kbd {
   .stability-hud-card, .gyro-hud-card { min-width: 72px; }
   .tilt-hud-card, .wind-hud-card, .sway-hud-card, .score-card, .timer-card { min-width: 54px; }
   .hud-level-bar, .hud-sway-track, .hud-wind-forecast, .hud-wind-bonus { display: none; }
-  .plat-card { min-width: 78px; padding: 5px 6px; }
-  .plat-bar-row small { display: none; }
+  .plat-card { min-width: 72px; padding: 4px 6px; }
+  .plat-bar-row small, .storm-stage-name { display: none; }
+  .storm-stage-card { min-width: 92px; }
+  .exam-objectives { gap: 4px; }
+  .obj-chip { padding: 4px 6px; font-size: 6.5px; }
   .hud-label { font-size: 6.5px; }
   .hud-label strong, .hud-inline-stat strong, .score-card strong, .timer-card strong { font-size: 10px; }
   .stage-footer { inset: auto 11px 12px; gap: 9px; font-size: 6px; }
