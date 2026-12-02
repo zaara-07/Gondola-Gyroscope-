@@ -654,21 +654,28 @@
   }
 
   /* ------------------------------------------------------------------------ */
-  /* 2D Side-View Mountain Aerial Tramway Canvas Renderer                     */
+  /* 2D Arcade Mountain Aerial Tramway Environment & Parallax Renderer        */
   /* ------------------------------------------------------------------------ */
   function createSceneRenderer(targetCanvas, ctx, { reducedMotion: noMotion, getSettings }) {
-    const motes = Array.from({ length: 30 }, (_, i) => ({
+    const motes = Array.from({ length: 42 }, (_, i) => ({
       x: ((i * 97) % 100) / 100,
-      y: ((i * 53) % 85) / 100,
-      size: 1 + (i % 3) * 0.6,
-      speed: 0.03 + (i % 5) * 0.014
+      y: ((i * 53) % 88) / 100,
+      size: 1 + (i % 3) * 0.65,
+      speed: 0.03 + (i % 5) * 0.015
     }));
 
-    const clouds = Array.from({ length: 5 }, (_, i) => ({
+    const highClouds = Array.from({ length: 4 }, (_, i) => ({
+      x: i * 0.28,
+      y: 0.09 + (i % 2) * 0.07,
+      width: 140 + (i % 3) * 45,
+      speed: 0.005 + (i % 2) * 0.003
+    }));
+
+    const valleyClouds = Array.from({ length: 5 }, (_, i) => ({
       x: i * 0.24,
-      y: 0.14 + (i % 3) * 0.09,
-      width: 110 + (i % 3) * 45,
-      speed: 0.007 + (i % 2) * 0.004
+      y: 0.24 + (i % 3) * 0.085,
+      width: 115 + (i % 3) * 42,
+      speed: 0.01 + (i % 2) * 0.005
     }));
 
     let celebrationParticles = [];
@@ -697,17 +704,18 @@
       return h * (0.7 - ((t - 0.82) / 0.18) * 0.17);
     }
 
-    function drawSky(w, h, palette) {
+    function drawSky(w, h, palette, progress) {
       const sky = ctx.createLinearGradient(0, 0, 0, h);
       sky.addColorStop(0, palette.skyTop);
-      sky.addColorStop(0.55, palette.skyMid);
+      sky.addColorStop(0.54, palette.skyMid);
       sky.addColorStop(1, palette.skyHorizon);
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, w, h);
 
-      const sunX = w * 0.78;
-      const sunY = h * 0.21;
-      const radius = Math.min(w, h) * 0.19;
+      // Subtle sky celestial parallax
+      const sunX = w * (0.79 - progress * 0.03);
+      const sunY = h * (0.20 + progress * 0.02);
+      const radius = Math.min(w, h) * 0.21;
       const glow = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, radius);
       glow.addColorStop(0, palette.celestialGlow);
       glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
@@ -718,64 +726,180 @@
 
       ctx.fillStyle = palette.celestial;
       ctx.beginPath();
-      ctx.arc(sunX, sunY, Math.max(15, w * 0.018), 0, Math.PI * 2);
+      ctx.arc(sunX, sunY, Math.max(15, w * 0.019), 0, Math.PI * 2);
       ctx.fill();
     }
 
-    function drawClouds(w, h, dt, windForce) {
+    function drawCloudLayer(w, h, dt, windForce, cloudList, parallaxX, alpha, rimAlpha) {
       const driftDir = Math.sign(windForce) || 1;
       const driftSpeed = 1 + Math.abs(windForce) * 2.2;
       ctx.save();
-      ctx.fillStyle = 'rgba(226, 240, 254, 0.08)';
-      clouds.forEach((cloud) => {
+      ctx.translate(parallaxX, 0);
+      cloudList.forEach((cloud) => {
         if (!noMotion && dt > 0) {
-          cloud.x = (cloud.x + dt * cloud.speed * driftDir * driftSpeed + 1.3) % 1.3;
+          cloud.x = (cloud.x + dt * cloud.speed * driftDir * driftSpeed + 1.4) % 1.4;
         }
-        const cx = (cloud.x - 0.15) * w;
+        const cx = (cloud.x - 0.2) * w;
         const cy = cloud.y * h;
+        const cw = cloud.width;
+
+        // Cloud body
+        ctx.fillStyle = `rgba(219, 234, 254, ${alpha})`;
         ctx.beginPath();
-        ctx.ellipse(cx, cy, cloud.width * 0.5, 14, 0, 0, Math.PI * 2);
-        ctx.ellipse(cx - cloud.width * 0.22, cy + 4, cloud.width * 0.3, 10, 0, 0, Math.PI * 2);
-        ctx.ellipse(cx + cloud.width * 0.24, cy + 3, cloud.width * 0.32, 11, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy, cw * 0.5, 14, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx - cw * 0.24, cy + 4, cw * 0.31, 10, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx + cw * 0.26, cy + 3, cw * 0.33, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Top sunlit arcade highlight
+        ctx.fillStyle = `rgba(240, 249, 255, ${rimAlpha})`;
+        ctx.beginPath();
+        ctx.ellipse(cx + 4, cy - 5, cw * 0.34, 6, 0, 0, Math.PI * 2);
         ctx.fill();
       });
       ctx.restore();
     }
 
-    function drawMountainLayer(w, h, peaks, baseY, color, snowColor, parallaxX) {
+    function drawMountainLayer(w, h, peaks, baseY, color, shadeColor, snowColor, parallaxX, parallaxY) {
+      const spanStart = -0.25 * w;
+      const spanWidth = w * 1.5;
+
       ctx.save();
-      ctx.translate(parallaxX, 0);
+      ctx.translate(parallaxX, parallaxY);
+
+      // Base mountain silhouette
       ctx.beginPath();
-      ctx.moveTo(-40, h);
+      ctx.moveTo(spanStart, h + 60);
       peaks.forEach((ratio, index) => {
-        const x = -40 + (index / (peaks.length - 1)) * (w + 80);
+        const x = spanStart + (index / (peaks.length - 1)) * spanWidth;
         const y = baseY - ratio * h;
         ctx.lineTo(x, y);
       });
-      ctx.lineTo(w + 40, h);
+      ctx.lineTo(spanStart + spanWidth, h + 60);
       ctx.closePath();
       ctx.fillStyle = color;
       ctx.fill();
 
-      ctx.fillStyle = snowColor;
+      // Faceted rock shadow + multi-layered snow-covered peaks
       for (let i = 1; i < peaks.length - 1; i += 2) {
-        const px = -40 + (i / (peaks.length - 1)) * (w + 80);
+        const px = spanStart + (i / (peaks.length - 1)) * spanWidth;
         const py = baseY - peaks[i] * h;
-        const capH = Math.max(12, peaks[i] * h * 0.18);
+        const leftX = spanStart + ((i - 1) / (peaks.length - 1)) * spanWidth;
+        const leftY = baseY - peaks[i - 1] * h;
+
+        // Shaded left rock facet for 2D arcade depth
+        ctx.fillStyle = shadeColor;
         ctx.beginPath();
         ctx.moveTo(px, py);
-        ctx.lineTo(px - capH * 1.15, py + capH);
-        ctx.lineTo(px - capH * 0.25, py + capH * 0.72);
-        ctx.lineTo(px + capH * 0.25, py + capH * 0.92);
-        ctx.lineTo(px + capH * 1.15, py + capH);
+        ctx.lineTo(leftX, leftY);
+        ctx.lineTo(px, baseY + 25);
+        ctx.closePath();
+        ctx.fill();
+
+        // Snow cap with sunlit & shaded sides
+        const capH = Math.max(15, peaks[i] * h * 0.24);
+        ctx.fillStyle = snowColor;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px - capH * 1.25, py + capH);
+        ctx.lineTo(px - capH * 0.4, py + capH * 0.72);
+        ctx.lineTo(px, py + capH * 0.98);
+        ctx.lineTo(px + capH * 0.45, py + capH * 0.76);
+        ctx.lineTo(px + capH * 1.25, py + capH);
         ctx.closePath();
         ctx.fill();
       }
       ctx.restore();
     }
 
-    function drawSlopeAndPines(w, h, palette, windForce, time) {
-      const steps = 28;
+    function drawValleyMist(w, h, yRatio, alpha) {
+      const y = h * yRatio;
+      const grad = ctx.createLinearGradient(0, y - 40, 0, y + 60);
+      grad.addColorStop(0, 'rgba(186, 230, 253, 0)');
+      grad.addColorStop(0.5, `rgba(186, 230, 253, ${alpha})`);
+      grad.addColorStop(1, 'rgba(186, 230, 253, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, y - 40, w, 100);
+    }
+
+    function drawBackgroundGondolas(w, h, time, windForce, parallaxX, parallaxY) {
+      ctx.save();
+      ctx.translate(parallaxX, parallaxY);
+
+      const x0 = -0.1 * w;
+      const y0 = h * 0.56;
+      const x1 = w * 1.15;
+      const y1 = h * 0.34;
+      const sag = h * 0.028;
+
+      const bgPoint = (t) => ({
+        x: x0 + (x1 - x0) * t,
+        y: y0 + (y1 - y0) * t + Math.sin(t * Math.PI) * sag
+      });
+
+      // Distant ridge support pylons
+      [0.28, 0.72].forEach((at) => {
+        const pt = bgPoint(at);
+        ctx.strokeStyle = 'rgba(20, 32, 48, 0.65)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(pt.x - 3, pt.y + 2);
+        ctx.lineTo(pt.x - 9, h);
+        ctx.moveTo(pt.x + 3, pt.y + 2);
+        ctx.lineTo(pt.x + 9, h);
+        ctx.stroke();
+      });
+
+      // Parallel aerial cable
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.32)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      for (let i = 0; i <= 48; i++) {
+        const p = bgPoint(i / 48);
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+
+      // Two opposing moving background gondolas
+      [
+        { phase: 0.15, reverse: false },
+        { phase: 0.65, reverse: true }
+      ].forEach((g) => {
+        const rawT = noMotion ? g.phase : (time * 0.032 + g.phase) % 1;
+        const t = g.reverse ? 1 - rawT : rawT;
+        const pt = bgPoint(t);
+        const sway = noMotion ? 0 : windForce * 0.06 + Math.sin(time * 2.3 + g.phase * 8) * 0.04;
+        const arm = 18;
+        const gx = pt.x + Math.sin(sway) * arm;
+        const gy = pt.y + Math.cos(sway) * arm;
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y);
+        ctx.lineTo(gx, gy - 5);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.rotate(sway);
+        drawRoundedRect(ctx, -11, -7, 22, 14, 3);
+        ctx.fillStyle = '#1b2b3f';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.52)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.65)';
+        ctx.fillRect(-7, -4, 14, 5);
+        ctx.restore();
+      });
+
+      ctx.restore();
+    }
+
+    function drawSlopeAndPines(w, h, palette, windForce, time, progress) {
+      const steps = 32;
       ctx.beginPath();
       ctx.moveTo(0, h);
       for (let i = 0; i <= steps; i++) {
@@ -787,6 +911,7 @@
       ctx.fillStyle = palette.slope;
       ctx.fill();
 
+      // Snow rim along foreground ridge
       ctx.beginPath();
       for (let i = 0; i <= steps; i++) {
         const x = (i / steps) * w;
@@ -794,24 +919,45 @@
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
-      ctx.strokeStyle = 'rgba(203, 224, 247, 0.16)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(219, 234, 254, 0.24)';
+      ctx.lineWidth = 2.4;
       ctx.stroke();
 
-      const count = Math.ceil(w / 34);
-      const sway = noMotion ? 0 : windForce * 3.5 + Math.sin(time * 2.2) * 0.9;
+      // Multi-tiered swaying alpine pines
+      const count = Math.ceil(w / 30);
+      const sway = noMotion ? 0 : windForce * 4.2 + Math.sin(time * 2.2) * 1.1;
       for (let i = 0; i < count; i++) {
-        const x = (i / count) * w + 10;
-        const y = terrainY(w, h, x) + 12 + ((i * 19) % 24);
-        const size = 9 + ((i * 11) % 16);
+        const x = (i / count) * w + 8 - progress * 8;
+        if (x < -20 || x > w + 20) continue;
+        const y = terrainY(w, h, Math.max(0, Math.min(w, x))) + 12 + ((i * 19) % 24);
+        const size = 10 + ((i * 11) % 16);
         const color = i % 2 === 0 ? palette.pineDark : palette.pineLight;
-        ctx.fillStyle = '#2d2d34';
-        ctx.fillRect(x - 1, y - 3, 2, size * 0.25);
+
+        ctx.fillStyle = '#272a34';
+        ctx.fillRect(x - 1.2, y - 3, 2.4, size * 0.28);
+
+        // Two-tier conifer silhouette
         ctx.fillStyle = color;
         ctx.beginPath();
-        ctx.moveTo(x + sway, y - size * 1.55);
-        ctx.lineTo(x - size * 0.52, y);
-        ctx.lineTo(x + size * 0.52, y);
+        ctx.moveTo(x + sway * 0.55, y - size * 1.05);
+        ctx.lineTo(x - size * 0.58, y);
+        ctx.lineTo(x + size * 0.58, y);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(x + sway, y - size * 1.65);
+        ctx.lineTo(x - size * 0.42, y - size * 0.62);
+        ctx.lineTo(x + size * 0.42, y - size * 0.62);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle snow dusting on upper bough tip
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.22)';
+        ctx.beginPath();
+        ctx.moveTo(x + sway, y - size * 1.65);
+        ctx.lineTo(x - size * 0.16 + sway * 0.5, y - size * 1.22);
+        ctx.lineTo(x + size * 0.16 + sway * 0.5, y - size * 1.22);
         ctx.closePath();
         ctx.fill();
       }
@@ -821,29 +967,37 @@
       const level = currentSim.level;
       const start = cablePoint(w, h, 0, currentSim);
       const end = cablePoint(w, h, 1, currentSim);
+      const wheelSpin = currentSim.progress * 45;
 
-      (level.towers || [0.25, 0.75]).forEach((at) => {
+      // Detailed Cable Support Towers
+      (level.towers || [0.25, 0.75]).forEach((at, idx) => {
         const top = cablePoint(w, h, at, currentSim);
-        const groundY = Math.max(top.y + 44, terrainY(w, h, top.x) + 10);
+        const groundY = Math.max(top.y + 46, terrainY(w, h, top.x) + 10);
 
-        ctx.strokeStyle = 'rgba(20, 31, 44, 0.92)';
-        ctx.lineWidth = 3.2;
+        // Concrete footing pier
+        ctx.fillStyle = '#1e2b3a';
+        ctx.fillRect(top.x - 16, groundY - 8, 32, 12);
+
+        // Tapered steel legs
+        ctx.strokeStyle = 'rgba(18, 28, 41, 0.95)';
+        ctx.lineWidth = 3.4;
         ctx.beginPath();
-        ctx.moveTo(top.x - 4, top.y + 3);
-        ctx.lineTo(top.x - 12, groundY);
-        ctx.moveTo(top.x + 4, top.y + 3);
-        ctx.lineTo(top.x + 12, groundY);
+        ctx.moveTo(top.x - 5, top.y + 3);
+        ctx.lineTo(top.x - 13, groundY - 6);
+        ctx.moveTo(top.x + 5, top.y + 3);
+        ctx.lineTo(top.x + 13, groundY - 6);
         ctx.stroke();
 
+        // Lattice cross-braces
         ctx.lineWidth = 1.4;
-        ctx.strokeStyle = 'rgba(148, 190, 232, 0.24)';
-        for (let r = 0; r < 4; r++) {
-          const t0 = r / 4;
-          const t1 = (r + 1) / 4;
-          const y0 = top.y + 6 + t0 * (groundY - top.y - 6);
-          const y1 = top.y + 6 + t1 * (groundY - top.y - 6);
-          const w0 = 4 + t0 * 8;
-          const w1 = 4 + t1 * 8;
+        ctx.strokeStyle = 'rgba(148, 190, 232, 0.28)';
+        for (let r = 0; r < 5; r++) {
+          const t0 = r / 5;
+          const t1 = (r + 1) / 5;
+          const y0 = top.y + 8 + t0 * (groundY - top.y - 14);
+          const y1 = top.y + 8 + t1 * (groundY - top.y - 14);
+          const w0 = 5 + t0 * 8;
+          const w1 = 5 + t1 * 8;
           ctx.beginPath();
           ctx.moveTo(top.x - w0, y0);
           ctx.lineTo(top.x + w1, y1);
@@ -852,61 +1006,153 @@
           ctx.stroke();
         }
 
+        // Maintenance catwalk platform
+        ctx.fillStyle = '#2b3e54';
+        ctx.fillRect(top.x - 14, top.y + 9, 28, 3);
+
+        // Saddle crossbar + twin rotating sheave wheels
         ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.moveTo(top.x - 13, top.y + 1);
-        ctx.lineTo(top.x + 13, top.y + 1);
+        ctx.moveTo(top.x - 15, top.y + 2);
+        ctx.lineTo(top.x + 15, top.y + 2);
         ctx.stroke();
 
-        ctx.fillStyle = '#142233';
-        ctx.strokeStyle = '#7dd3fc';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(top.x, top.y + 1, 4.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      });
-
-      [
-        { pt: start, isSummit: false },
-        { pt: end, isSummit: true }
-      ].forEach(({ pt, isSummit }) => {
-        const deckY = pt.y + 44;
-        const groundY = Math.max(deckY + 24, terrainY(w, h, pt.x) + 12);
-
-        ctx.fillStyle = '#162334';
-        ctx.fillRect(pt.x - 24, deckY, 48, groundY - deckY);
-        ctx.fillStyle = '#263a52';
-        ctx.fillRect(pt.x - 28, deckY - 5, 56, 7);
-
-        ctx.strokeStyle = '#94a3b8';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(pt.x, pt.y);
-        ctx.lineTo(pt.x, deckY - 5);
-        ctx.stroke();
-
-        if (isSummit) {
-          const wave = noMotion ? 0 : Math.sin(time * 5 + currentSim.crosswindForce * 2) * 3;
-          ctx.fillStyle = currentSim.state === GAME_STATES.WON ? '#7dd3fc' : '#fbbf24';
+        [-7, 7].forEach((wx) => {
+          ctx.save();
+          ctx.translate(top.x + wx, top.y + 1);
+          ctx.fillStyle = '#0f172a';
+          ctx.strokeStyle = '#7dd3fc';
+          ctx.lineWidth = 1.4;
           ctx.beginPath();
-          ctx.moveTo(pt.x, pt.y - 26);
-          ctx.lineTo(pt.x + 16, pt.y - 21 + wave);
-          ctx.lineTo(pt.x, pt.y - 15);
-          ctx.closePath();
+          ctx.arc(0, 0, 4, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = '#e2e8f0';
-          ctx.beginPath();
-          ctx.moveTo(pt.x, pt.y);
-          ctx.lineTo(pt.x, pt.y - 27);
           ctx.stroke();
+          ctx.rotate(wheelSpin);
+          ctx.beginPath();
+          ctx.moveTo(-3, 0);
+          ctx.lineTo(3, 0);
+          ctx.stroke();
+          ctx.restore();
+        });
+
+        // Aviation warning beacon on pylon top
+        const beaconOn = noMotion || Math.sin(time * 4 + idx * 2) > 0.2;
+        if (beaconOn) {
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath();
+          ctx.arc(top.x, top.y - 4, 2, 0, Math.PI * 2);
+          ctx.fill();
         }
       });
 
-      const segments = 68;
-      ctx.lineWidth = 2.4;
-      ctx.strokeStyle = 'rgba(226, 238, 250, 0.85)';
+      // Base Departure Station (progress = 0)
+      {
+        const deckY = start.y + 44;
+        const groundY = Math.max(deckY + 26, terrainY(w, h, start.x) + 12);
+        ctx.fillStyle = '#152233';
+        ctx.fillRect(start.x - 32, deckY, 64, groundY - deckY);
+        ctx.fillStyle = '#25384f';
+        ctx.fillRect(start.x - 36, deckY - 6, 72, 8);
+        // Terminal awning & gantry
+        ctx.fillStyle = '#1d2e42';
+        ctx.fillRect(start.x - 28, start.y - 12, 34, deckY - start.y + 7);
+        ctx.fillStyle = '#334c69';
+        ctx.beginPath();
+        ctx.moveTo(start.x - 34, start.y - 12);
+        ctx.lineTo(start.x - 10, start.y - 24);
+        ctx.lineTo(start.x + 14, start.y - 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fillRect(start.x - 20, start.y - 3, 14, 7);
+      }
+
+      // Summit Destination Station (progress = 1)
+      {
+        const deckY = end.y + 44;
+        const groundY = Math.max(deckY + 30, terrainY(w, h, end.x) + 14);
+        const approaching = currentSim.progress > 0.85 || currentSim.state === GAME_STATES.WON;
+
+        // Cliffside foundation pier
+        ctx.fillStyle = '#142131';
+        ctx.fillRect(end.x - 30, deckY, 68, groundY - deckY);
+        ctx.fillStyle = '#283d56';
+        ctx.fillRect(end.x - 38, deckY - 6, 78, 8);
+
+        // Alpine Summit Chalet Terminal Building
+        ctx.fillStyle = '#1b2c40';
+        ctx.fillRect(end.x - 6, end.y - 14, 42, deckY - end.y + 9);
+
+        // Snow-topped pitched chalet roof
+        ctx.fillStyle = '#334e6b';
+        ctx.beginPath();
+        ctx.moveTo(end.x - 14, end.y - 14);
+        ctx.lineTo(end.x + 16, end.y - 30);
+        ctx.lineTo(end.x + 42, end.y - 14);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.8)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(end.x - 14, end.y - 14);
+        ctx.lineTo(end.x + 16, end.y - 30);
+        ctx.lineTo(end.x + 42, end.y - 14);
+        ctx.stroke();
+
+        // Warm lit summit observation windows
+        ctx.fillStyle = approaching ? '#bae6fd' : '#7dd3fc';
+        ctx.fillRect(end.x + 4, end.y - 6, 11, 9);
+        ctx.fillRect(end.x + 19, end.y - 6, 11, 9);
+
+        // Cable bullwheel anchor housing
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#93c5fd';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(end.x, end.y, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Docking bay guidance lamps
+        for (let l = 0; l < 3; l++) {
+          const lx = end.x - 28 + l * 10;
+          const ly = deckY - 2;
+          ctx.fillStyle = currentSim.state === GAME_STATES.WON
+            ? '#7dd3fc'
+            : approaching
+              ? '#38bdf8'
+              : '#fbbf24';
+          ctx.beginPath();
+          ctx.arc(lx, ly, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Summit windsock / pennant streaming with crosswind force
+        const windDir = Math.sign(currentSim.crosswindForce) || 1;
+        const windLen = 12 + Math.min(12, currentSim.windSpeed * 0.16);
+        const wave = noMotion ? 0 : Math.sin(time * 6 + currentSim.crosswindForce * 2) * 3;
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(end.x + 16, end.y - 30);
+        ctx.lineTo(end.x + 16, end.y - 48);
+        ctx.stroke();
+
+        ctx.fillStyle = currentSim.state === GAME_STATES.WON ? '#7dd3fc' : '#fbbf24';
+        ctx.beginPath();
+        ctx.moveTo(end.x + 16, end.y - 47);
+        ctx.lineTo(end.x + 16 + windLen * windDir, end.y - 43 + wave);
+        ctx.lineTo(end.x + 16, end.y - 38);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Primary track cable (metallic highlight + live harmonic sway)
+      const segments = 72;
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = 'rgba(226, 238, 250, 0.9)';
       ctx.beginPath();
       for (let i = 0; i <= segments; i++) {
         const p = cablePoint(w, h, i / segments, currentSim);
@@ -915,13 +1161,14 @@
       }
       ctx.stroke();
 
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = 'rgba(15, 23, 34, 0.72)';
+      // Secondary haulage cable
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
       ctx.beginPath();
       for (let i = 0; i <= segments; i++) {
         const p = cablePoint(w, h, i / segments, currentSim);
-        if (i === 0) ctx.moveTo(p.x, p.y + 4);
-        else ctx.lineTo(p.x, p.y + 4);
+        if (i === 0) ctx.moveTo(p.x, p.y + 4.5);
+        else ctx.lineTo(p.x, p.y + 4.5);
       }
       ctx.stroke();
     }
@@ -934,29 +1181,30 @@
         const isNear = dist < 0.11;
         const pulse = noMotion ? 0.5 : 0.5 + 0.5 * Math.sin(time * 4.5);
 
-        const grad = ctx.createRadialGradient(point.x, point.y - 10, 4, point.x, point.y - 10, 36);
-        grad.addColorStop(0, `rgba(251, 191, 36, ${isNear ? 0.24 : 0.11})`);
+        const grad = ctx.createRadialGradient(point.x, point.y - 10, 4, point.x, point.y - 10, 40);
+        grad.addColorStop(0, `rgba(251, 191, 36, ${isNear ? 0.26 : 0.12})`);
         grad.addColorStop(1, 'rgba(251, 191, 36, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(point.x, point.y - 10, 36, 0, Math.PI * 2);
+        ctx.arc(point.x, point.y - 10, 40, 0, Math.PI * 2);
         ctx.fill();
 
-        const markerY = point.y - 26;
-        ctx.fillStyle = isNear ? 'rgba(253, 224, 138, 0.95)' : 'rgba(251, 191, 36, 0.78)';
+        const markerY = point.y - 28;
+        ctx.fillStyle = isNear ? 'rgba(253, 224, 138, 0.96)' : 'rgba(251, 191, 36, 0.8)';
         ctx.beginPath();
-        ctx.arc(point.x, markerY, isNear ? 3 + pulse * 1.4 : 2.4, 0, Math.PI * 2);
+        ctx.arc(point.x, markerY, isNear ? 3.2 + pulse * 1.4 : 2.5, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = `rgba(251, 191, 36, ${isNear ? 0.78 : 0.42})`;
-        ctx.lineWidth = 1.4;
+        // Swirling wind ribbons
+        ctx.strokeStyle = `rgba(251, 191, 36, ${isNear ? 0.85 : 0.45})`;
+        ctx.lineWidth = 1.5;
         for (let k = -1; k <= 1; k += 2) {
           const yOff = markerY + k * 7;
-          const shift = noMotion ? 0 : (time * 24 * dir) % 10;
+          const shift = noMotion ? 0 : (time * 26 * dir) % 11;
           ctx.beginPath();
-          ctx.moveTo(point.x - 7 * dir + shift * 0.4, yOff);
-          ctx.lineTo(point.x + 6 * dir + shift * 0.4, yOff);
-          ctx.lineTo(point.x + 2 * dir + shift * 0.4, yOff - 2.5);
+          ctx.moveTo(point.x - 8 * dir + shift * 0.4, yOff);
+          ctx.lineTo(point.x + 7 * dir + shift * 0.4, yOff);
+          ctx.lineTo(point.x + 3 * dir + shift * 0.4, yOff - 2.6);
           ctx.stroke();
         }
       });
@@ -974,9 +1222,9 @@
         ctx.fillStyle = triggered
           ? 'rgba(248, 113, 113, 0.22)'
           : isUpcoming
-            ? 'rgba(248, 113, 113, 0.95)'
-            : 'rgba(248, 113, 113, 0.65)';
-        const size = isUpcoming ? 5.5 : 4.2;
+            ? 'rgba(248, 113, 113, 0.98)'
+            : 'rgba(248, 113, 113, 0.68)';
+        const size = isUpcoming ? 6 : 4.4;
         ctx.fillRect(-size / 2, -size / 2, size, size);
         ctx.restore();
       });
@@ -984,27 +1232,27 @@
 
     function drawWindAndParticles(w, h, currentSim, dt) {
       const dir = Math.sign(currentSim.crosswindForce) || 1;
-      const speedScale = 1 + Math.abs(currentSim.crosswindForce) * 4.5;
+      const speedScale = 1 + Math.abs(currentSim.crosswindForce) * 4.8;
 
       ctx.save();
       motes.forEach((m, idx) => {
         if (!noMotion && dt > 0) {
           m.x = (m.x + dt * m.speed * dir * speedScale + 1) % 1;
-          m.y = (m.y + dt * 0.012 + 1) % 0.9;
+          m.y = (m.y + dt * 0.015 + 1) % 0.9;
         }
         const px = m.x * w;
         const py = m.y * h;
-        const streakLen = Math.min(36, 4 + currentSim.windSpeed * 0.42);
+        const streakLen = Math.min(40, 5 + currentSim.windSpeed * 0.45);
 
-        if (idx % 3 === 0 && currentSim.windSpeed > 8) {
-          ctx.strokeStyle = `rgba(219, 234, 254, ${0.09 + currentSim.windSpeed / 300})`;
-          ctx.lineWidth = 1;
+        if (idx % 3 === 0 && currentSim.windSpeed > 7) {
+          ctx.strokeStyle = `rgba(219, 234, 254, ${0.1 + currentSim.windSpeed / 260})`;
+          ctx.lineWidth = 1.2;
           ctx.beginPath();
           ctx.moveTo(px, py);
           ctx.lineTo(px + streakLen * dir, py - 1.5);
           ctx.stroke();
         } else {
-          ctx.fillStyle = 'rgba(226, 240, 254, 0.18)';
+          ctx.fillStyle = 'rgba(226, 240, 254, 0.22)';
           ctx.beginPath();
           ctx.arc(px, py, m.size, 0, Math.PI * 2);
           ctx.fill();
@@ -1040,9 +1288,9 @@
       const microSway = currentSim.state === GAME_STATES.PLAYING && !noMotion ? Math.sin(time * 2.1) * 0.006 : 0;
       const tilt = currentSim.angle + microSway;
 
-      const armLength = Math.max(38, Math.min(52, h * 0.082));
-      const deckW = Math.max(44, Math.min(58, w * 0.075));
-      const deckH = deckW * 0.64;
+      const armLength = Math.max(40, Math.min(54, h * 0.084));
+      const deckW = Math.max(48, Math.min(64, w * 0.08));
+      const deckH = deckW * 0.62;
 
       const pivotX = cable.x;
       const pivotY = cable.y + 1;
@@ -1051,18 +1299,19 @@
 
       ctx.save();
 
+      // Gravity Direction Reference Plumb-Line (g ↓)
       if (settings.gravityGuide) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(147, 197, 253, 0.45)';
+        ctx.strokeStyle = 'rgba(147, 197, 253, 0.48)';
         ctx.lineWidth = 1.2;
         ctx.setLineDash([3, 3]);
         ctx.beginPath();
         ctx.moveTo(pivotX, pivotY + 6);
-        ctx.lineTo(pivotX, pivotY + armLength + deckH * 0.92);
+        ctx.lineTo(pivotX, pivotY + armLength + deckH * 0.94);
         ctx.stroke();
         ctx.setLineDash([]);
-        const arrowY = pivotY + armLength + deckH * 0.92;
-        ctx.fillStyle = 'rgba(147, 197, 253, 0.78)';
+        const arrowY = pivotY + armLength + deckH * 0.94;
+        ctx.fillStyle = 'rgba(147, 197, 253, 0.82)';
         ctx.beginPath();
         ctx.moveTo(pivotX, arrowY + 4);
         ctx.lineTo(pivotX - 3.5, arrowY - 2);
@@ -1072,44 +1321,45 @@
         ctx.restore();
       }
 
+      // External jolt shockwave ring
       if (currentSim.activeJolt && !noMotion) {
         const t = Math.max(0, 1 - currentSim.activeJolt.timer / 1.35);
-        const shockRadius = 10 + t * 28;
-        ctx.strokeStyle = `rgba(248, 113, 113, ${(1 - t) * 0.85})`;
-        ctx.lineWidth = 2;
+        const shockRadius = 11 + t * 30;
+        ctx.strokeStyle = `rgba(248, 113, 113, ${(1 - t) * 0.88})`;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
         ctx.arc(pivotX, pivotY, shockRadius, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // Cable-sheave carriage & mounted gyroscope
+      // Cable-Sheave Carriage & Concentric Gyroscope Assembly
       ctx.save();
       ctx.translate(pivotX, pivotY);
       ctx.rotate(slopeAngle);
       ctx.fillStyle = '#dbeafe';
-      ctx.fillRect(-13, -5, 26, 4.5);
+      ctx.fillRect(-16, -5.5, 32, 4.5);
 
-      [-8, 8].forEach((wx) => {
+      [-11, -4, 4, 11].forEach((wx) => {
         ctx.fillStyle = '#0f172a';
         ctx.strokeStyle = '#93c5fd';
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.arc(wx, -1, 3.6, 0, Math.PI * 2);
+        ctx.arc(wx, -1, 3, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       });
 
-      const gyroRadius = 7.5;
-      ctx.fillStyle = currentSim.gyroActive ? 'rgba(125, 211, 252, 0.25)' : 'rgba(15, 23, 42, 0.92)';
+      const gyroRadius = 8.2;
+      ctx.fillStyle = currentSim.gyroActive ? 'rgba(125, 211, 252, 0.28)' : 'rgba(15, 23, 42, 0.95)';
       ctx.strokeStyle = currentSim.gyroActive ? '#bae6fd' : '#58b4e8';
-      ctx.lineWidth = currentSim.gyroActive ? 2 : 1.4;
+      ctx.lineWidth = currentSim.gyroActive ? 2.2 : 1.5;
       ctx.beginPath();
-      ctx.arc(0, 3, gyroRadius, 0, Math.PI * 2);
+      ctx.arc(0, 4, gyroRadius, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
       ctx.save();
-      ctx.translate(0, 3);
+      ctx.translate(0, 4);
       ctx.rotate(currentSim.gyroSpin);
       ctx.strokeStyle = currentSim.gyroActive ? '#f0f9ff' : '#7dd3fc';
       ctx.lineWidth = 1.6;
@@ -1122,57 +1372,81 @@
       ctx.restore();
       ctx.restore();
 
-      // Suspension hanger strut
+      // Suspension A-Frame Strut
       ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 3.5;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.moveTo(pivotX, pivotY + 6);
-      ctx.lineTo(platformX, platformY - deckH * 0.48);
+      ctx.moveTo(pivotX - 3, pivotY + 8);
+      ctx.lineTo(platformX - deckW * 0.14, platformY - deckH * 0.48);
+      ctx.moveTo(pivotX + 3, pivotY + 8);
+      ctx.lineTo(platformX + deckW * 0.14, platformY - deckH * 0.48);
       ctx.stroke();
 
-      // Side-view tilting tramway platform
+      // Side-View Stabilization Platform & Cabin
       ctx.translate(platformX, platformY);
       ctx.rotate(tilt);
 
       if (currentSim.gyroActive) {
         const pulse = noMotion ? 1 : 0.85 + Math.sin(time * 18) * 0.15;
-        ctx.strokeStyle = `rgba(125, 211, 252, ${0.46 * pulse})`;
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = `rgba(125, 211, 252, ${0.48 * pulse})`;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.ellipse(0, 0, deckW * 0.74, deckH * 0.86, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, deckW * 0.76, deckH * 0.88, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      drawRoundedRect(ctx, -deckW * 0.44, -deckH * 0.52, deckW * 0.88, deckH * 0.16, 3);
+      // Canopy roof
+      drawRoundedRect(ctx, -deckW * 0.44, -deckH * 0.54, deckW * 0.88, deckH * 0.16, 3);
       ctx.fillStyle = '#cbd5e1';
       ctx.fill();
 
-      drawRoundedRect(ctx, -deckW / 2, -deckH * 0.36, deckW, deckH * 0.7, 5);
+      // Observation cabin body
+      drawRoundedRect(ctx, -deckW * 0.46, -deckH * 0.38, deckW * 0.92, deckH * 0.64, 5);
       ctx.fillStyle = '#1e3247';
       ctx.fill();
       ctx.strokeStyle = '#93d5ff';
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      drawRoundedRect(ctx, -deckW * 0.37, -deckH * 0.25, deckW * 0.74, deckH * 0.38, 3);
+      // Panoramic glass
+      drawRoundedRect(ctx, -deckW * 0.34, -deckH * 0.27, deckW * 0.68, deckH * 0.36, 3);
       ctx.fillStyle = '#38bdf8';
       ctx.fill();
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
+      ctx.fillRect(-deckW * 0.28, -deckH * 0.22, deckW * 0.24, deckH * 0.08);
 
-      ctx.fillStyle = 'rgba(224, 242, 254, 0.42)';
-      ctx.fillRect(-deckW * 0.3, -deckH * 0.2, deckW * 0.25, deckH * 0.08);
-
-      drawRoundedRect(ctx, -deckW * 0.54, deckH * 0.28, deckW * 1.08, deckH * 0.2, 3);
+      // Extended Stabilization Platform Deck + Safety Railings
+      drawRoundedRect(ctx, -deckW * 0.62, deckH * 0.22, deckW * 1.24, deckH * 0.22, 3);
       ctx.fillStyle = '#0f172a';
       ctx.fill();
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(-deckW * 0.35, deckH * 0.33, deckW * 0.7, 2.2);
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
 
+      // Deck guardrail posts
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-deckW * 0.56, deckH * 0.22);
+      ctx.lineTo(-deckW * 0.56, deckH * 0.06);
+      ctx.lineTo(-deckW * 0.46, deckH * 0.06);
+      ctx.moveTo(deckW * 0.56, deckH * 0.22);
+      ctx.lineTo(deckW * 0.56, deckH * 0.06);
+      ctx.lineTo(deckW * 0.46, deckH * 0.06);
+      ctx.stroke();
+
+      // Level-horizon stability LED strip along platform deck
+      const ledColor = stability > 72 ? '#7dd3fc' : stability > 40 ? '#fbbf24' : '#f87171';
+      ctx.fillStyle = ledColor;
+      ctx.fillRect(-deckW * 0.42, deckH * 0.3, deckW * 0.84, 2.5);
+
+      // Roof warning beacon when platform stability < 45%
       if (currentSim.state === GAME_STATES.PLAYING && stability < 45) {
         const blink = noMotion || Math.sin(time * 14) > 0;
         if (blink) {
           ctx.fillStyle = '#f87171';
           ctx.beginPath();
-          ctx.arc(0, -deckH * 0.58, 3, 0, Math.PI * 2);
+          ctx.arc(0, -deckH * 0.6, 3.2, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -1187,16 +1461,16 @@
       spawnCelebration() {
         if (noMotion) return;
         const colors = ['#7dd3fc', '#fbbf24', '#e8f1f8', '#38bdf8'];
-        for (let i = 0; i < 28; i++) {
-          const angle = (i / 28) * Math.PI * 2;
-          const speed = 0.08 + Math.random() * 0.2;
+        for (let i = 0; i < 32; i++) {
+          const angle = (i / 32) * Math.PI * 2;
+          const speed = 0.08 + Math.random() * 0.22;
           celebrationParticles.push({
             x: 0.92,
             y: 0.34,
             vx: Math.cos(angle) * speed,
             vy: Math.sin(angle) * speed - 0.14,
-            life: 1.4,
-            maxLife: 1.4,
+            life: 1.5,
+            maxLife: 1.5,
             color: colors[i % colors.length]
           });
         }
@@ -1209,6 +1483,7 @@
         const settings = getSettings();
         const palette = currentSim.level.palette;
         const stability = getStability(currentSim);
+        const p = currentSim.progress;
 
         ctx.save();
         if (
@@ -1221,39 +1496,56 @@
           ctx.translate((Math.random() - 0.5) * intensity, (Math.random() - 0.5) * intensity);
         }
 
-        drawSky(w, h, palette);
-        drawClouds(w, h, dt, currentSim.crosswindForce);
+        // Layer 0: Sky & celestial body
+        drawSky(w, h, palette, p);
+        drawCloudLayer(w, h, dt, currentSim.crosswindForce, highClouds, -p * 10, 0.05, 0.06);
 
-        const p = currentSim.progress;
+        // Layer 1: Distant snow-covered alpine range (slowest mountain parallax)
         drawMountainLayer(
           w,
           h,
-          [0.09, 0.25, 0.13, 0.32, 0.18, 0.29, 0.11],
-          h * 0.56,
+          [0.12, 0.28, 0.15, 0.35, 0.2, 0.33, 0.16, 0.29, 0.13],
+          h * 0.57,
           palette.mountainFar,
+          'rgba(10, 18, 30, 0.16)',
           palette.snowCap,
-          -p * 12
-        );
-        drawMountainLayer(
-          w,
-          h,
-          [0.22, 0.43, 0.2, 0.5, 0.27, 0.41, 0.18],
-          h * 0.7,
-          palette.mountainMid,
-          palette.snowCap,
-          -p * 24
-        );
-        drawMountainLayer(
-          w,
-          h,
-          [0.14, 0.55, 0.28, 0.62, 0.19, 0.54, 0.31],
-          h * 0.79,
-          palette.mountainNear,
-          palette.snowCap,
-          -p * 36
+          -p * 18,
+          p * 5
         );
 
-        drawSlopeAndPines(w, h, palette, currentSim.crosswindForce, time);
+        // Layer 2: Mid-range jagged snow peaks + background moving gondolas
+        drawMountainLayer(
+          w,
+          h,
+          [0.2, 0.45, 0.22, 0.52, 0.28, 0.46, 0.21, 0.41, 0.19],
+          h * 0.71,
+          palette.mountainMid,
+          'rgba(10, 18, 30, 0.2)',
+          palette.snowCap,
+          -p * 34,
+          p * 10
+        );
+        drawBackgroundGondolas(w, h, time, currentSim.crosswindForce, -p * 38, p * 11);
+
+        // Layer 3: Valley mist & drifting clouds
+        drawValleyMist(w, h, 0.56, 0.07);
+        drawCloudLayer(w, h, dt, currentSim.crosswindForce, valleyClouds, -p * 42, 0.09, 0.12);
+
+        // Layer 4: Near mountain silhouettes
+        drawMountainLayer(
+          w,
+          h,
+          [0.14, 0.56, 0.28, 0.62, 0.22, 0.54, 0.3, 0.48, 0.25],
+          h * 0.81,
+          palette.mountainNear,
+          'rgba(8, 14, 24, 0.25)',
+          palette.snowCap,
+          -p * 54,
+          p * 15
+        );
+
+        // Layer 5: Foreground terrain, swaying pines, stations, towers, cables & stabilization tramway
+        drawSlopeAndPines(w, h, palette, currentSim.crosswindForce, time, p);
         drawStationsAndCable(w, h, currentSim, time);
         drawHazards(w, h, currentSim, time);
         drawWindAndParticles(w, h, currentSim, dt);
