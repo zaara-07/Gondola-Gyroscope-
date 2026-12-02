@@ -394,13 +394,20 @@
         return { record: next, newlyUnlocked };
       },
 
-      setOverlay({ visible, eyebrow, title, copy, button, stats = null, showNextLevel = false }) {
+      setOverlay({ visible, eyebrow, title, copy, button, stats = null, showNextLevel = false, unlockText = '' }) {
         overlay.classList.toggle('is-hidden', !visible);
         byId('overlay-eyebrow').textContent = eyebrow;
         byId('overlay-title').innerHTML = title;
         byId('overlay-copy').textContent = copy;
         startButton.querySelector('span:first-child').textContent = button;
+        startButton.className = showNextLevel ? 'secondary-action-button' : 'primary-button';
         nextLevelButton.hidden = !showNextLevel;
+
+        const unlockBanner = byId('unlock-banner');
+        if (unlockBanner) {
+          unlockBanner.hidden = !unlockText;
+          if (unlockText) unlockBanner.textContent = unlockText;
+        }
 
         const statsEl = byId('overlay-stats');
         if (stats) {
@@ -411,9 +418,15 @@
             const img = document.createElement('img');
             img.src = 'assets/summit-star.svg';
             img.alt = i <= stats.stars ? 'Earned star' : 'Empty star';
-            if (i > stats.stars) img.classList.add('star-dim');
+            img.classList.add(i <= stats.stars ? 'is-earned' : 'star-dim');
             starsRow.append(img);
           }
+          const starsLabel = byId('stars-label');
+          if (starsLabel) {
+            starsLabel.textContent = `${stats.stars} / 3 STARS`;
+            starsLabel.style.color = stats.stars > 0 ? 'var(--amber)' : 'var(--muted)';
+          }
+          byId('stat-time').textContent = formatTime(stats.elapsed || 0);
           byId('stat-stability').textContent = `${stats.avgStability}%`;
           byId('stat-tilt').textContent = `${stats.peakTilt.toFixed(1)}°`;
           byId('stat-score').textContent = String(stats.score);

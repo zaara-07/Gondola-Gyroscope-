@@ -35,7 +35,15 @@
 
   let sim = createSimulation(getLevel('beginner-balance'), GAME_STATES.HOME);
   let endStateHandled = false;
+  let overlayDelayTimer = null;
   let lastFrame = 0;
+
+  function clearOverlayTimer() {
+    if (overlayDelayTimer) {
+      clearTimeout(overlayDelayTimer);
+      overlayDelayTimer = null;
+    }
+  }
 
   const ui = createUI({
     onPlayFromHome: playFromHome,
@@ -73,6 +81,7 @@
   }
 
   function goHome() {
+    clearOverlayTimer();
     sound.silenceAmbient();
     sim = createSimulation(getLevel(ui.selectedLevel), GAME_STATES.HOME);
     endStateHandled = false;
@@ -83,6 +92,7 @@
   }
 
   function launchFreshRun(levelId = ui.selectedLevel) {
+    clearOverlayTimer();
     const requested = getLevel(levelId);
     const target = ui.isLevelUnlocked(requested.id) ? requested : getLevel('beginner-balance');
     sim = createSimulation(target, GAME_STATES.READY);
@@ -122,6 +132,7 @@
   }
 
   function changeLevel(id) {
+    clearOverlayTimer();
     const requested = getLevel(id);
     const target = ui.isLevelUnlocked(requested.id) ? requested : getLevel('beginner-balance');
     const wasHome = sim.state === GAME_STATES.HOME;
@@ -168,38 +179,50 @@
       const newlyUnlocked = result && result.newlyUnlocked;
       const stars = calculateStars(sim);
       const nextLevel = getNextLevel(sim.level.id);
-      const unlockNotice = newlyUnlocked
-        ? ` Level ${newlyUnlocked.number} (${newlyUnlocked.name}) unlocked!`
+      const unlockText = newlyUnlocked
+        ? `LEVEL ${newlyUnlocked.number} UNLOCKED: ${newlyUnlocked.name.toUpperCase()}`
         : '';
+
       renderer.spawnCelebration();
       sound.playVictory();
-      ui.setOverlay({
-        visible: true,
-        eyebrow: newlyUnlocked
-          ? `LEVEL ${newlyUnlocked.number} UNLOCKED • ${stars} ${stars === 1 ? 'STAR' : 'STARS'}`
-          : `SUMMIT REACHED • ${stars} ${stars === 1 ? 'STAR' : 'STARS'}`,
-        title: 'Tramway<br><span>stabilized.</span>',
-        copy: `You safely docked at ${sim.level.name} summit in ${formatTime(sim.elapsed)} with ${avgStability}% average stability.${unlockNotice}`,
-        button: 'Ride again',
-        showNextLevel: Boolean(nextLevel && ui.isLevelUnlocked(nextLevel.id)),
-        stats: {
-          stars,
-          avgStability,
-          peakTilt,
-          score: sim.score,
-          bestScore: (record && record.score) || sim.score
-        }
-      });
+
+      const showVictoryCard = () => {
+        if (sim.state !== GAME_STATES.WON) return;
+        ui.setOverlay({
+          visible: true,
+          eyebrow: `LEVEL ${sim.level.number} COMPLETE • ${stars} ${stars === 1 ? 'STAR' : 'STARS'}`,
+          title: 'Destination<br><span>reached.</span>',
+          copy: `Safely docked at ${sim.level.name} station in ${formatTime(sim.elapsed)} with ${avgStability}% average stability.`,
+          button: 'Retry',
+          showNextLevel: Boolean(nextLevel && ui.isLevelUnlocked(nextLevel.id)),
+          unlockText,
+          stats: {
+            stars,
+            elapsed: sim.elapsed,
+            avgStability,
+            peakTilt,
+            score: sim.score,
+            bestScore: (record && record.score) || sim.score
+          }
+        });
+      };
+
+      if (reducedMotion) {
+        showVictoryCard();
+      } else {
+        overlayDelayTimer = setTimeout(showVictoryCard, 650);
+      }
     } else if (sim.state === GAME_STATES.LOST) {
       sound.playCrash();
       ui.setOverlay({
         visible: true,
-        eyebrow: 'PLATFORM STABILITY LOST',
+        eyebrow: `LEVEL ${sim.level.number} • STABILITY LOST`,
         title: 'Tramway<br><span>capsized.</span>',
         copy: `${sim.loseReason || 'Tilt exceeded safe limits.'} Reached ${Math.round(sim.progress * 100)}% of ${sim.level.name}.`,
-        button: 'Retry route',
+        button: 'Retry',
         stats: {
           stars: 0,
+          elapsed: sim.elapsed,
           avgStability,
           peakTilt,
           score: sim.score,
@@ -1416,6 +1439,23 @@
         ctx.lineTo(end.x + 16, end.y - 38);
         ctx.closePath();
         ctx.fill();
+
+        // Success Docking Animation at Summit Station on WON
+        if (currentSim.state === GAME_STATES.WON) {
+          const ringPhase = noMotion ? 0.5 : (time * 1.4) % 1;
+          for (let r = 0; r < 2; r++) {
+            const p = (ringPhase + r * 0.5) % 1;
+            ctx.strokeStyle = `rgba(125, 211, 252, ${(1 - p) * 0.72})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(end.x, end.y, 12 + p * 44, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.font = '700 10px "DM Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#bae6fd';
+          ctx.fillText('DOCKED • SAFE', end.x - 10, end.y - 54);
+        }
       }
 
       // Primary track cable (metallic highlight + live harmonic sway)

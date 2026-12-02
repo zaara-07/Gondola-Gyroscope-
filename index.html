@@ -170,8 +170,13 @@
               <p id="overlay-copy">Counter crosswinds, cable sway, and external jolts using the cable-sheave gyroscope to reach the summit.</p>
 
               <div class="overlay-stats" id="overlay-stats" hidden>
-                <div class="stars-row" id="overlay-stars" aria-label="Tramway rating"></div>
+                <div class="stars-header">
+                  <div class="stars-row" id="overlay-stars" aria-label="Tramway rating"></div>
+                  <span class="stars-label" id="stars-label">0 / 3 STARS</span>
+                </div>
+                <div class="unlock-banner" id="unlock-banner" hidden>LEVEL 2 UNLOCKED</div>
                 <div class="stats-grid">
+                  <div><span>TIME</span><strong id="stat-time">00:00</strong></div>
                   <div><span>AVG STABILITY</span><strong id="stat-stability">100%</strong></div>
                   <div><span>PEAK TILT</span><strong id="stat-tilt">0.0°</strong></div>
                   <div><span>SCORE</span><strong id="stat-score">0</strong></div>
@@ -180,11 +185,11 @@
               </div>
 
               <div class="overlay-actions">
+                <button class="primary-button" id="next-level-button" type="button" hidden>
+                  <span>Continue</span><span aria-hidden="true">→</span>
+                </button>
                 <button class="primary-button" id="start-button" type="button">
                   <span>Launch tramway</span><span aria-hidden="true">→</span>
-                </button>
-                <button class="secondary-action-button" id="next-level-button" type="button" hidden>
-                  <span>Next route</span><span aria-hidden="true">↗</span>
                 </button>
               </div>
 
