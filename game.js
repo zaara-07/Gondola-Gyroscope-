@@ -87,8 +87,9 @@
     const target = ui.isLevelUnlocked(requested.id) ? requested : getLevel('beginner-balance');
     ui.setScreen(false);
     ui.setLevel(target);
-    resizeAllCanvases();
     launchFreshRun(target.id);
+    resizeAllCanvases();
+    requestAnimationFrame(() => resizeAllCanvases());
   }
 
   function goHome() {
@@ -274,11 +275,18 @@
 
   function sizeCanvasToDisplay(target, ctx) {
     const bounds = target.getBoundingClientRect();
-    if (!bounds.width || !bounds.height) return;
+    const w = bounds.width || target.clientWidth;
+    const h = bounds.height || target.clientHeight;
+    if (!w || !h) return null;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    target.width = Math.max(1, Math.round(bounds.width * dpr));
-    target.height = Math.max(1, Math.round(bounds.height * dpr));
+    const expW = Math.max(1, Math.round(w * dpr));
+    const expH = Math.max(1, Math.round(h * dpr));
+    if (target.width !== expW || target.height !== expH) {
+      target.width = expW;
+      target.height = expH;
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { w, h, dpr };
   }
 
   function resizeAllCanvases() {
@@ -463,29 +471,57 @@
       ctx.stroke();
     }
 
-    // 1. Suspension Cable (dual high-tensile braided hanger strands rotating with tilt)
-    const yokeX = platformX - Math.sin(tilt) * (deckH * 0.5);
-    const yokeY = platformY - Math.cos(tilt) * (deckH * 0.5);
+    // 1. Suspension Arm & Dual Hanger Struts (high-contrast metallic arm connecting cable bogie to gondola yoke)
+    const yokeX = platformX - Math.sin(tilt) * (deckH * 0.52);
+    const yokeY = platformY - Math.cos(tilt) * (deckH * 0.52);
     const perpX = Math.cos(tilt);
     const perpY = -Math.sin(tilt);
-    const cableAlpha = Math.min(1, 0.68 + (suspensionLoad - 0.8) * 0.35);
+    const cableAlpha = Math.min(1, 0.78 + (suspensionLoad - 0.8) * 0.35);
 
-    ctx.strokeStyle = `rgba(148, 163, 184, ${cableAlpha})`;
-    ctx.lineWidth = Math.max(1.2, 1.9 * scale);
+    ctx.save();
+    ctx.lineCap = 'round';
+    // Dark outline shadow for the main suspension arm
+    ctx.strokeStyle = 'rgba(9, 17, 27, 0.92)';
+    ctx.lineWidth = Math.max(4.5, 6.2 * scale);
     ctx.beginPath();
-    ctx.moveTo(pivotX - 4 * scale, pivotY + 6 * scale);
-    ctx.lineTo(yokeX - perpX * 5.5 * scale, yokeY - perpY * 5.5 * scale);
-    ctx.moveTo(pivotX + 4 * scale, pivotY + 6 * scale);
-    ctx.lineTo(yokeX + perpX * 5.5 * scale, yokeY + perpY * 5.5 * scale);
-    ctx.stroke();
-
-    // Central damper piston rod
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = Math.max(1, 1.1 * scale);
-    ctx.beginPath();
-    ctx.moveTo(pivotX, pivotY + 7 * scale);
+    ctx.moveTo(pivotX, pivotY + 6 * scale);
     ctx.lineTo(yokeX, yokeY);
     ctx.stroke();
+
+    // Twin braided steel lateral hanger struts
+    ctx.strokeStyle = `rgba(226, 232, 240, ${cableAlpha})`;
+    ctx.lineWidth = Math.max(1.5, 2.0 * scale);
+    ctx.beginPath();
+    ctx.moveTo(pivotX - 5 * scale, pivotY + 6 * scale);
+    ctx.lineTo(yokeX - perpX * 7.5 * scale, yokeY - perpY * 7.5 * scale);
+    ctx.moveTo(pivotX + 5 * scale, pivotY + 6 * scale);
+    ctx.lineTo(yokeX + perpX * 7.5 * scale, yokeY + perpY * 7.5 * scale);
+    ctx.stroke();
+
+    // Bright steel primary suspension arm & amber hydraulic core
+    ctx.strokeStyle = '#f1f5f9';
+    ctx.lineWidth = Math.max(2.6, 3.4 * scale);
+    ctx.beginPath();
+    ctx.moveTo(pivotX, pivotY + 6 * scale);
+    ctx.lineTo(yokeX, yokeY);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = Math.max(1.1, 1.4 * scale);
+    ctx.beginPath();
+    ctx.moveTo(pivotX, pivotY + 9 * scale);
+    ctx.lineTo(yokeX, yokeY - Math.cos(tilt) * 2 * scale);
+    ctx.stroke();
+
+    // Suspension roof yoke pivot bolt
+    ctx.fillStyle = '#fbbf24';
+    ctx.strokeStyle = '#09111b';
+    ctx.lineWidth = 1.2 * scale;
+    ctx.beginPath();
+    ctx.arc(yokeX, yokeY, 3.0 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
 
     // 2. Cable-Sheave Mechanism & Mounted Gyroscope Indicator
     ctx.save();
@@ -599,20 +635,28 @@
     drawRoundedRect(ctx, -deckW * 0.45, -deckH * 0.56, deckW * 0.9, deckH * 0.17, 3 * scale);
     ctx.fillStyle = spec.roofColor;
     ctx.fill();
+    ctx.strokeStyle = '#09111b';
+    ctx.lineWidth = Math.max(1.2, 1.8 * scale);
+    ctx.stroke();
 
-    // Main observation cabin body
+    // Main observation cabin body with crisp dark silhouette contrast over blue mountains
     drawRoundedRect(ctx, -deckW * 0.47, -deckH * 0.4, deckW * 0.94, deckH * 0.64, 5 * scale);
+    ctx.strokeStyle = '#09111b';
+    ctx.lineWidth = Math.max(2.2, 3.4 * scale);
+    ctx.stroke();
     ctx.fillStyle = spec.hullColor;
     ctx.fill();
     ctx.strokeStyle = spec.trimColor;
-    ctx.lineWidth = Math.max(1, 1.4 * scale);
+    ctx.lineWidth = Math.max(1.2, 1.6 * scale);
     ctx.stroke();
 
-    // Panoramic tinted glass with specular streak
+    // Panoramic tinted glass with warm interior glow & specular streak
     drawRoundedRect(ctx, -deckW * 0.35, -deckH * 0.29, deckW * 0.7, deckH * 0.36, 3 * scale);
     ctx.fillStyle = spec.glassColor;
     ctx.fill();
-    ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
+    ctx.fillStyle = 'rgba(254, 243, 199, 0.35)';
+    ctx.fillRect(-deckW * 0.31, -deckH * 0.23, deckW * 0.62, deckH * 0.24);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
     ctx.fillRect(-deckW * 0.29, -deckH * 0.24, deckW * 0.24, deckH * 0.08);
 
     // Under-deck aerodynamic stabilizer fins
@@ -1063,9 +1107,9 @@
 
     return {
       draw(time, dt) {
-        const w = targetCanvas.clientWidth;
-        const h = targetCanvas.clientHeight;
-        if (!w || !h) return;
+        const sized = sizeCanvasToDisplay(targetCanvas, ctx);
+        if (!sized) return;
+        const { w, h } = sized;
 
         // Sky gradient (blue + dark slate)
         const sky = ctx.createLinearGradient(0, 0, 0, h);
@@ -1193,10 +1237,13 @@
       const sag = slot ? slot.sag : level.sag;
       const sway = slot ? slot.cableSway : currentSim.cableSway;
       const yShift = slot ? (slot.cableOffsetY || 0) * h : 0;
-      const x = w * (0.08 + 0.84 * progress);
-      const linearY = h * (0.74 - 0.4 * progress) + yShift;
+      const x = w * (0.10 + 0.80 * progress);
+      const startY = Math.min(h * 0.64, h - 110);
+      const endY = Math.max(112, h * 0.28);
+      const linearY = startY + (endY - startY) * progress + yShift;
       const swayOffset = getCableOffset(progress, towers, sag, sway) * h;
-      return { x, y: linearY + swayOffset };
+      const clampedY = Math.max(66, Math.min(h - 68, linearY + swayOffset));
+      return { x, y: clampedY };
     }
 
     function cableSlopeAngle(w, h, progress, currentSim, slot = null) {
@@ -1208,11 +1255,11 @@
 
     function terrainY(w, h, x) {
       const t = x / w;
-      if (t < 0.16) return h * (0.85 - (t / 0.16) * 0.14);
-      if (t < 0.36) return h * (0.71 + ((t - 0.16) / 0.2) * 0.08);
-      if (t < 0.6) return h * (0.79 - ((t - 0.36) / 0.24) * 0.17);
-      if (t < 0.82) return h * (0.62 + ((t - 0.6) / 0.22) * 0.08);
-      return h * (0.7 - ((t - 0.82) / 0.18) * 0.17);
+      if (t < 0.16) return h * (0.89 - (t / 0.16) * 0.09);
+      if (t < 0.36) return h * (0.80 + ((t - 0.16) / 0.2) * 0.06);
+      if (t < 0.6) return h * (0.86 - ((t - 0.36) / 0.24) * 0.10);
+      if (t < 0.82) return h * (0.76 + ((t - 0.6) / 0.22) * 0.05);
+      return h * (0.81 - ((t - 0.82) / 0.18) * 0.08);
     }
 
     function drawSky(w, h, palette, progress, levelNum = 1) {
@@ -1498,9 +1545,18 @@
         ctx.fillStyle = '#1e2b3a';
         ctx.fillRect(top.x - 16, groundY - 8, 32, 12);
 
-        // Tapered steel legs
-        ctx.strokeStyle = 'rgba(18, 28, 41, 0.95)';
-        ctx.lineWidth = 3.4;
+        // Tapered steel legs with dark contrast border so towers pop cleanly over blue peaks
+        ctx.strokeStyle = 'rgba(8, 14, 24, 0.88)';
+        ctx.lineWidth = 5.4;
+        ctx.beginPath();
+        ctx.moveTo(top.x - 5, top.y + 3);
+        ctx.lineTo(top.x - 13, groundY - 6);
+        ctx.moveTo(top.x + 5, top.y + 3);
+        ctx.lineTo(top.x + 13, groundY - 6);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2.8;
         ctx.beginPath();
         ctx.moveTo(top.x - 5, top.y + 3);
         ctx.lineTo(top.x - 13, groundY - 6);
@@ -1510,7 +1566,7 @@
 
         // Lattice cross-braces
         ctx.lineWidth = 1.4;
-        ctx.strokeStyle = 'rgba(148, 190, 232, 0.28)';
+        ctx.strokeStyle = 'rgba(226, 240, 255, 0.52)';
         for (let r = 0; r < 5; r++) {
           const t0 = r / 5;
           const t1 = (r + 1) / 5;
@@ -1711,40 +1767,47 @@
 
         currentSim.platforms.forEach((slot, idx) => {
           const isSel = idx === currentSim.activePlatformIndex;
-          ctx.lineWidth = isSel ? 2.6 : 1.7;
-          ctx.strokeStyle = isSel ? 'rgba(186, 230, 253, 0.96)' : 'rgba(148, 178, 208, 0.56)';
           ctx.beginPath();
           for (let i = 0; i <= segments; i++) {
             const p = cablePoint(w, h, i / segments, currentSim, slot);
             if (i === 0) ctx.moveTo(p.x, p.y);
             else ctx.lineTo(p.x, p.y);
           }
+          ctx.lineWidth = isSel ? 5.0 : 3.6;
+          ctx.strokeStyle = 'rgba(8, 14, 24, 0.78)';
+          ctx.stroke();
+          ctx.lineWidth = isSel ? 2.8 : 1.9;
+          ctx.strokeStyle = isSel ? '#f8fafc' : 'rgba(186, 230, 253, 0.72)';
           ctx.stroke();
 
-          ctx.lineWidth = 1;
-          ctx.strokeStyle = isSel ? 'rgba(148, 190, 232, 0.5)' : 'rgba(100, 128, 156, 0.34)';
+          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = isSel ? 'rgba(125, 211, 252, 0.72)' : 'rgba(148, 190, 232, 0.44)';
           ctx.beginPath();
           for (let i = 0; i <= segments; i++) {
             const p = cablePoint(w, h, i / segments, currentSim, slot);
-            if (i === 0) ctx.moveTo(p.x, p.y + 4);
-            else ctx.lineTo(p.x, p.y + 4);
+            if (i === 0) ctx.moveTo(p.x, p.y + 4.2);
+            else ctx.lineTo(p.x, p.y + 4.2);
           }
           ctx.stroke();
         });
       } else {
-        ctx.lineWidth = 2.6;
-        ctx.strokeStyle = 'rgba(226, 238, 250, 0.9)';
+        // High-contrast mountain track cable (dark shadow edge + bright silver-white cable)
         ctx.beginPath();
         for (let i = 0; i <= segments; i++) {
           const p = cablePoint(w, h, i / segments, currentSim);
           if (i === 0) ctx.moveTo(p.x, p.y);
           else ctx.lineTo(p.x, p.y);
         }
+        ctx.lineWidth = 5.2;
+        ctx.strokeStyle = 'rgba(8, 14, 24, 0.82)';
+        ctx.stroke();
+        ctx.lineWidth = 2.8;
+        ctx.strokeStyle = '#f8fafc';
         ctx.stroke();
 
         // Secondary haulage cable
-        ctx.lineWidth = 1.2;
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#93c5fd';
         ctx.beginPath();
         for (let i = 0; i <= segments; i++) {
           const p = cablePoint(w, h, i / segments, currentSim);
@@ -2273,9 +2336,9 @@
         }
       },
       draw(currentSim, time, dt, pointerState = null) {
-        const w = targetCanvas.clientWidth;
-        const h = targetCanvas.clientHeight;
-        if (!w || !h) return;
+        const sized = sizeCanvasToDisplay(targetCanvas, ctx);
+        if (!sized) return;
+        const { w, h } = sized;
 
         const settings = getSettings();
         const palette = currentSim.level.palette;
@@ -2364,6 +2427,13 @@
   ui.setLevel(sim.level);
   ui.update(sim, controls.getInput());
   window.addEventListener('resize', resizeAllCanvases);
+  if (typeof ResizeObserver !== 'undefined') {
+    const stageEl = document.getElementById('game-stage');
+    const homeEl = document.getElementById('home-screen');
+    const ro = new ResizeObserver(() => resizeAllCanvases());
+    if (stageEl) ro.observe(stageEl);
+    if (homeEl) ro.observe(homeEl);
+  }
   document.addEventListener('fullscreenchange', resizeAllCanvases);
   document.addEventListener('webkitfullscreenchange', resizeAllCanvases);
   document.addEventListener('visibilitychange', () => {
